@@ -1,0 +1,37 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+captures/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Signing material — NEVER commit (README §44)
+*.jks
+*.keystore
+keystore.properties
+release-signing.properties
+
+# Secrets
+.env
+.env.*
+!.env.example
+backend/.env
+
+# IDE
+.idea/
+*.iml
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Go
+backend/bin/
+backend/jarvis-server

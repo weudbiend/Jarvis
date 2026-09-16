@@ -1,0 +1,72 @@
+package uz.jarvis.domain.audio
+
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Speech-to-text behind an interface so the provider can be swapped
+ * (README §10 — Android STT, a cloud provider, or something else later).
+ */
+interface SpeechRecognizer {
+    val isAvailable: Boolean
+
+    /**
+     * Emits partial and final results for one utterance, then completes.
+     * Cancelling the collecting coroutine stops the microphone.
+     */
+    fun listen(languageTag: String): Flow<SpeechEvent>
+}
+
+sealed interface SpeechEvent {
+    data object ReadyForSpeech : SpeechEvent
+    data class PartialTranscript(val text: String) : SpeechEvent
+    data class FinalTranscript(val text: String) : SpeechEvent
+    data class RmsChanged(val rms: Float) : SpeechEvent
+    data class Error(val reason: SpeechError, val message: String) : SpeechEvent
+}
+
+enum class SpeechError {
+    NO_MATCH,
+    SPEECH_TIMEOUT,
+    PERMISSION_DENIED,
+    NETWORK,
+    RECOGNIZER_BUSY,
+    UNAVAILABLE,
+    UNKNOWN,
+}
+
+/**
+ * Text-to-speech abstraction (README §11): interruptible, queued and
+ * configurable, with the engine chosen at wiring time.
+ */
+interface TextToSpeechEngine {
+    val isSpeaking: Flow<Boolean>
+
+    suspend fun prepare(languageTag: String): Boolean
+
+    /** Queues [text]; suspends until it has been spoken or interrupted. */
+    suspend fun speak(text: String, flush: Boolean = false)
+
+    /** Stops immediately — used when the user starts talking. */
+    fun stop()
+
+    fun setSpeechRate(rate: Float)
+    fun setPitch(pitch: Float)
+    fun availableVoices(languageTag: String): List<String>
+    fun selectVoice(voiceName: String?)
+    fun shutdown()
+}
+
+/**
+ * Local wake-word detection (README §9). Raw audio must not be streamed to the
+ * cloud just to spot the wake phrase, and the detector must be replaceable
+ * without touching the rest of the voice stack.
+ */
+interface WakeWordDetector {
+    val wakeWord: String
+    val isAvailable: Boolean
+
+    /** Emits once per detection while collected. */
+    fun detections(): Flow<WakeWordDetection>
+}
+
+data class WakeWordDetection(val atEpochMillis: Long, val confidence: Float)

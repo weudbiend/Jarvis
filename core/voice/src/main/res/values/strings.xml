@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_listening_channel">Wake word</string>
+    <string name="jarvis_listening_title">JARVIS is listening for the wake word</string>
+    <string name="jarvis_listening_text">Only the wake word is detected on your device. Nothing is sent anywhere until you speak a command.</string>
+    <string name="jarvis_listening_stop">Stop</string>
+    <string name="jarvis_voice_interaction_label">JARVIS</string>
+</resources>

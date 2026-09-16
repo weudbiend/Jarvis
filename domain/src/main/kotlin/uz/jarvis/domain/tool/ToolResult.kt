@@ -1,0 +1,60 @@
+package uz.jarvis.domain.tool
+
+/**
+ * Why a tool failed. The agent uses this to decide whether to retry, re-plan,
+ * ask the user for something, or stop and report honestly (README §29).
+ */
+enum class ToolErrorCode {
+    MISSING_PERMISSION,
+    SERVICE_UNAVAILABLE,
+    INVALID_ARGUMENTS,
+    TARGET_NOT_FOUND,
+    APP_NOT_INSTALLED,
+    AMBIGUOUS_TARGET,
+    CONFIRMATION_REQUIRED,
+    CONFIRMATION_DECLINED,
+    NOT_SUPPORTED_ON_DEVICE,
+    NETWORK_UNAVAILABLE,
+    TIMEOUT,
+    VERIFICATION_FAILED,
+    INTERNAL_ERROR,
+}
+
+/**
+ * The outcome of one tool execution.
+ *
+ * [Success.verified] is deliberately explicit: a tool that could not confirm
+ * its own effect must say so instead of reporting plain success
+ * (README §29, §54 — "Do not fabricate success").
+ */
+sealed interface ToolResult {
+
+    data class Success(
+        /** One short human-readable line, safe to speak aloud. */
+        val summary: String,
+        /** Structured payload handed back to the model. Keep it compact (README §17). */
+        val data: Map<String, String> = emptyMap(),
+        val verified: Boolean = true,
+    ) : ToolResult
+
+    data class Failure(
+        val code: ToolErrorCode,
+        val message: String,
+        /** True when retrying or re-planning could still succeed. */
+        val recoverable: Boolean = true,
+        /** Set when the failure is a missing capability, to drive the UI. */
+        val missingCapability: String? = null,
+    ) : ToolResult
+
+    /**
+     * The tool was not executed because the user must confirm it first
+     * (README §23). The agent surfaces [prompt] and waits for an explicit answer.
+     */
+    data class NeedsConfirmation(
+        val prompt: String,
+        val toolName: String,
+        val arguments: Map<String, Any?>,
+    ) : ToolResult
+
+    val isSuccess: Boolean get() = this is Success
+}

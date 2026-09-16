@@ -1,0 +1,152 @@
+// Composition root. The app module wires modules together and owns the
+// Android manifest; product logic lives in :core, :feature, :data and :domain.
+import java.io.FileInputStream
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+/**
+ * Release signing material is never committed (README §44). It is read from,
+ * in order of precedence:
+ *   1. environment variables (used by GitHub Actions, see §43),
+ *   2. a local, git-ignored `keystore.properties`.
+ * When neither is present the release build falls back to the debug key so
+ * that `./gradlew assembleRelease` still works for local smoke tests.
+ */
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) load(FileInputStream(keystorePropertiesFile))
+}
+
+fun signingValue(envName: String, propName: String): String? =
+    System.getenv(envName) ?: keystoreProperties.getProperty(propName)
+
+val releaseStoreFile: String? = signingValue("KEYSTORE_FILE", "storeFile")
+val releaseStorePassword: String? = signingValue("KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias: String? = signingValue("KEY_ALIAS", "keyAlias")
+val releaseKeyPassword: String? = signingValue("KEY_PASSWORD", "keyPassword")
+val hasReleaseSigning = listOf(
+    releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword,
+).all { !it.isNullOrBlank() }
+
+android {
+    namespace = "uz.jarvis.app"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "uz.jarvis"
+        minSdk = 26
+        targetSdk = 34
+
+        // README §41 — semantic versioning.
+        versionCode = 1
+        versionName = "0.1.0-alpha"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // The APK carries only the backend URL. AI provider keys live on the
+        // server and never in the APK (README §30).
+        buildConfigField(
+            "String",
+            "BACKEND_BASE_URL",
+            "\"${System.getenv("JARVIS_BACKEND_URL") ?: "https://api.jarvis.uz/"}\"",
+        )
+        buildConfigField("String", "BUILD_IDENTIFIER", "\"${System.getenv("GITHUB_RUN_NUMBER") ?: "local"}\"")
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            isMinifyEnabled = false
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("No release signing material found — falling back to the debug key.")
+                signingConfigs.getByName("debug")
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+dependencies {
+    implementation(project(":domain"))
+    implementation(project(":data"))
+
+    implementation(project(":core:common"))
+    implementation(project(":core:ui"))
+    implementation(project(":core:ai"))
+    implementation(project(":core:audio"))
+    implementation(project(":core:tools"))
+    implementation(project(":core:voice"))
+    implementation(project(":core:memory"))
+    implementation(project(":core:security"))
+    implementation(project(":core:permissions"))
+    implementation(project(":core:accessibility"))
+    implementation(project(":core:device"))
+    implementation(project(":core:notifications"))
+
+    implementation(project(":feature:assistant"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:memory"))
+    implementation(project(":feature:permissions"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.kotlinx.coroutines.android)
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+}

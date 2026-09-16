@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_accessibility_service_label">JARVIS</string>
+    <string name="jarvis_accessibility_service_description">Lets JARVIS read the screen and tap, type and scroll on your behalf when you ask it to. JARVIS only acts on your commands.</string>
+</resources>

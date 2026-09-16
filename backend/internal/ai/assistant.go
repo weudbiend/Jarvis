@@ -1,0 +1,235 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// TurnRequest is one reasoning step as the Android client describes it.
+type TurnRequest struct {
+	ConversationID      string
+	UserMessage         string
+	ToolResults         []ToolResult
+	Tools               json.RawMessage
+	ScreenContext       string
+	MemoryContext       string
+	ConversationContext string
+	Language            string
+	Tier                Tier
+	Step                int
+}
+
+type ToolResult struct {
+	CallID   string            `json:"call_id"`
+	Tool     string            `json:"tool"`
+	OK       bool              `json:"ok"`
+	Summary  string            `json:"summary"`
+	Data     map[string]string `json:"data"`
+	Verified bool              `json:"verified"`
+}
+
+// Decision is what the device should do next.
+type Decision struct {
+	Type         string         `json:"type"` // respond | tool_calls | ask_user | failed
+	Text         string         `json:"text,omitempty"`
+	ToolCalls    []DecisionCall `json:"tool_calls,omitempty"`
+	Model        string         `json:"-"`
+	InputTokens  int            `json:"-"`
+	OutputTokens int            `json:"-"`
+}
+
+type DecisionCall struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+}
+
+type Assistant struct {
+	client *Client
+	router *ModelRouter
+}
+
+func NewAssistant(client *Client, router *ModelRouter) *Assistant {
+	return &Assistant{client: client, router: router}
+}
+
+// Decide runs one turn and translates the provider's answer into a Decision.
+func (a *Assistant) Decide(ctx context.Context, request TurnRequest) (Decision, error) {
+	model := a.router.Model(request.Tier)
+
+	messages := []Message{{Role: "system", Content: SystemPrompt(request.Language)}}
+	if context := buildContextBlock(request); context != "" {
+		messages = append(messages, Message{Role: "system", Content: context})
+	}
+	if request.UserMessage != "" {
+		messages = append(messages, Message{Role: "user", Content: request.UserMessage})
+	}
+	for _, result := range request.ToolResults {
+		messages = append(messages, Message{
+			Role:    "user",
+			Content: renderToolResult(result),
+		})
+	}
+
+	tools, err := decodeTools(request.Tools)
+	if err != nil {
+		return Decision{}, err
+	}
+
+	response, err := a.client.Chat(ctx, ChatRequest{
+		Model:       model,
+		Messages:    messages,
+		Tools:       tools,
+		Temperature: 0.2,
+		MaxTokens:   600,
+	})
+	if err != nil {
+		return Decision{}, err
+	}
+
+	choice := response.Choices[0]
+	decision := Decision{
+		Model:        model,
+		InputTokens:  response.Usage.PromptTokens,
+		OutputTokens: response.Usage.CompletionTokens,
+	}
+
+	if len(choice.Message.ToolCalls) > 0 {
+		decision.Type = "tool_calls"
+		for _, call := range choice.Message.ToolCalls {
+			arguments := json.RawMessage(call.Function.Arguments)
+			if len(arguments) == 0 || !json.Valid(arguments) {
+				// The device validates arguments anyway, but sending it
+				// malformed JSON would only waste a round trip.
+				arguments = json.RawMessage(`{}`)
+			}
+			decision.ToolCalls = append(decision.ToolCalls, DecisionCall{
+				ID:        call.ID,
+				Name:      call.Function.Name,
+				Arguments: arguments,
+			})
+		}
+		return decision, nil
+	}
+
+	text := contentToString(choice.Message.Content)
+	if text == "" {
+		decision.Type = "failed"
+		decision.Text = "I couldn't work out what to do next."
+		return decision, nil
+	}
+	if strings.HasSuffix(strings.TrimSpace(text), "?") {
+		decision.Type = "ask_user"
+	} else {
+		decision.Type = "respond"
+	}
+	decision.Text = text
+	return decision, nil
+}
+
+// Describe answers a question about a screenshot (README §18).
+func (a *Assistant) Describe(ctx context.Context, question, base64PNG, language string) (Decision, error) {
+	model := a.router.VisionModel()
+	response, err := a.client.Chat(ctx, ChatRequest{
+		Model: model,
+		Messages: []Message{
+			{Role: "system", Content: SystemPrompt(language)},
+			{Role: "user", Content: ImageContent(question, base64PNG)},
+		},
+		Temperature: 0.1,
+		MaxTokens:   400,
+	})
+	if err != nil {
+		return Decision{}, err
+	}
+	return Decision{
+		Type:         "respond",
+		Text:         contentToString(response.Choices[0].Message.Content),
+		Model:        model,
+		InputTokens:  response.Usage.PromptTokens,
+		OutputTokens: response.Usage.CompletionTokens,
+	}, nil
+}
+
+func buildContextBlock(request TurnRequest) string {
+	var builder strings.Builder
+	if request.MemoryContext != "" {
+		builder.WriteString("What you know about this user:\n")
+		builder.WriteString(request.MemoryContext)
+		builder.WriteString("\n\n")
+	}
+	if request.ConversationContext != "" {
+		builder.WriteString("Recent conversation:\n")
+		builder.WriteString(request.ConversationContext)
+		builder.WriteString("\n\n")
+	}
+	if request.ScreenContext != "" {
+		builder.WriteString("Current screen:\n")
+		builder.WriteString(request.ScreenContext)
+		builder.WriteString("\n")
+	}
+	return strings.TrimSpace(builder.String())
+}
+
+func renderToolResult(result ToolResult) string {
+	var builder strings.Builder
+	status := "ok"
+	if !result.OK {
+		status = "failed"
+	}
+	fmt.Fprintf(&builder, "Tool %s %s: %s", result.Tool, status, result.Summary)
+	if result.OK && !result.Verified {
+		builder.WriteString(" (effect NOT verified — do not claim it worked)")
+	}
+	for key, value := range result.Data {
+		fmt.Fprintf(&builder, "\n%s: %s", key, value)
+	}
+	return builder.String()
+}
+
+func decodeTools(raw json.RawMessage) ([]Tool, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var specs []struct {
+		Name        string          `json:"name"`
+		Description string          `json:"description"`
+		Parameters  json.RawMessage `json:"parameters"`
+	}
+	if err := json.Unmarshal(raw, &specs); err != nil {
+		return nil, fmt.Errorf("decode tools: %w", err)
+	}
+	tools := make([]Tool, 0, len(specs))
+	for _, spec := range specs {
+		tools = append(tools, Tool{
+			Type: "function",
+			Function: ToolDefinition{
+				Name:        spec.Name,
+				Description: spec.Description,
+				Parameters:  spec.Parameters,
+			},
+		})
+	}
+	return tools, nil
+}
+
+func contentToString(content any) string {
+	switch value := content.(type) {
+	case string:
+		return strings.TrimSpace(value)
+	case []any:
+		var builder strings.Builder
+		for _, part := range value {
+			if block, ok := part.(map[string]any); ok {
+				if text, ok := block["text"].(string); ok {
+					builder.WriteString(text)
+				}
+			}
+		}
+		return strings.TrimSpace(builder.String())
+	default:
+		return ""
+	}
+}

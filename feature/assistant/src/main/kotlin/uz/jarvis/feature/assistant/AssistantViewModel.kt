@@ -1,0 +1,74 @@
+package uz.jarvis.feature.assistant
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import uz.jarvis.core.voice.VoiceSessionController
+import uz.jarvis.core.voice.VoiceSessionState
+import uz.jarvis.domain.assistant.ConversationMessage
+import uz.jarvis.domain.permission.DeviceCapability
+import uz.jarvis.domain.permission.PermissionStatus
+import uz.jarvis.domain.repository.ConversationRepository
+
+/**
+ * State for the assistant surface.
+ *
+ * The screen is voice-first (README §37): the chat transcript is there for
+ * reference, but the primary control is the microphone.
+ */
+class AssistantViewModel(
+    private val voiceSession: VoiceSessionController,
+    private val conversations: ConversationRepository,
+    permissions: StateFlow<List<PermissionStatus>>,
+    private val conversationId: String = "default",
+) : ViewModel() {
+
+    val state: StateFlow<AssistantUiState> = combine(
+        voiceSession.state,
+        conversations.observe(conversationId),
+        permissions,
+    ) { session, messages, permissionStatuses ->
+        AssistantUiState(
+            session = session,
+            messages = messages,
+            missingCriticalCapabilities = permissionStatuses
+                .filter { !it.isGranted && !it.requirement.optional }
+                .map { it.capability },
+            accessibilityReady = permissionStatuses
+                .firstOrNull { it.capability == DeviceCapability.ACCESSIBILITY }
+                ?.isGranted == true,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = AssistantUiState(),
+    )
+
+    fun onMicrophoneTapped() {
+        val session = voiceSession.state.value
+        if (session.isListening) voiceSession.stopListening() else voiceSession.startListening()
+    }
+
+    fun onSend(text: String) = voiceSession.submitText(text)
+
+    fun onCancel() = voiceSession.cancelCurrentTurn()
+
+    fun onClearConversation() {
+        viewModelScope.launch { conversations.clear(conversationId) }
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+    }
+}
+
+data class AssistantUiState(
+    val session: VoiceSessionState = VoiceSessionState(),
+    val messages: List<ConversationMessage> = emptyList(),
+    val missingCriticalCapabilities: List<DeviceCapability> = emptyList(),
+    val accessibilityReady: Boolean = false,
+)

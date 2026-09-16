@@ -1,0 +1,107 @@
+// Package config loads server configuration from the environment.
+//
+// Secrets live in the environment (or a secret manager), never in the
+// repository and never in the APK — see README §30.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	Addr            string
+	DatabaseURL     string
+	RedisURL        string
+	JWTSecret       []byte
+	TokenTTL        time.Duration
+	OpenAIKey       string
+	OpenAIBaseURL   string
+	ModelFast       string
+	ModelReasoning  string
+	ModelVision     string
+	SearchAPIKey    string
+	SearchEndpoint  string
+	RateLimitPerMin int
+	FreeDailyQuota  int
+	Environment     string
+}
+
+// Load reads configuration and fails loudly when something required is missing,
+// rather than starting a server that cannot serve.
+func Load() (Config, error) {
+	cfg := Config{
+		Addr:            env("JARVIS_ADDR", ":8080"),
+		DatabaseURL:     os.Getenv("JARVIS_DATABASE_URL"),
+		RedisURL:        os.Getenv("JARVIS_REDIS_URL"),
+		TokenTTL:        envDuration("JARVIS_TOKEN_TTL", 720*time.Hour),
+		OpenAIKey:       os.Getenv("JARVIS_OPENAI_API_KEY"),
+		OpenAIBaseURL:   env("JARVIS_OPENAI_BASE_URL", "https://api.openai.com/v1"),
+		ModelFast:       env("JARVIS_MODEL_FAST", "gpt-4o-mini"),
+		ModelReasoning:  env("JARVIS_MODEL_REASONING", "gpt-4o"),
+		ModelVision:     env("JARVIS_MODEL_VISION", "gpt-4o"),
+		SearchAPIKey:    os.Getenv("JARVIS_SEARCH_API_KEY"),
+		SearchEndpoint:  env("JARVIS_SEARCH_ENDPOINT", ""),
+		RateLimitPerMin: envInt("JARVIS_RATE_LIMIT_PER_MIN", 60),
+		FreeDailyQuota:  envInt("JARVIS_FREE_DAILY_QUOTA", 500),
+		Environment:     env("JARVIS_ENV", "development"),
+	}
+
+	secret := os.Getenv("JARVIS_JWT_SECRET")
+	if len(secret) < 32 {
+		return Config{}, errors.New("JARVIS_JWT_SECRET must be set and at least 32 characters")
+	}
+	cfg.JWTSecret = []byte(secret)
+
+	if cfg.DatabaseURL == "" {
+		return Config{}, errors.New("JARVIS_DATABASE_URL must be set")
+	}
+	if cfg.OpenAIKey == "" && cfg.Environment == "production" {
+		return Config{}, errors.New("JARVIS_OPENAI_API_KEY must be set in production")
+	}
+	return cfg, nil
+}
+
+func (c Config) IsProduction() bool { return strings.EqualFold(c.Environment, "production") }
+
+func env(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func envDuration(key string, fallback time.Duration) time.Duration {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func (c Config) String() string {
+	// Never print secrets (README §40).
+	return fmt.Sprintf("addr=%s env=%s models=[%s %s %s] redis=%t search=%t",
+		c.Addr, c.Environment, c.ModelFast, c.ModelReasoning, c.ModelVision,
+		c.RedisURL != "", c.SearchAPIKey != "")
+}

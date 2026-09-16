@@ -1,0 +1,303 @@
+package uz.jarvis.core.accessibility.tools
+
+import uz.jarvis.core.accessibility.AccessibilityController
+import uz.jarvis.domain.permission.DeviceCapability
+import uz.jarvis.domain.tool.ParameterType
+import uz.jarvis.domain.tool.Tool
+import uz.jarvis.domain.tool.ToolArguments
+import uz.jarvis.domain.tool.ToolErrorCode
+import uz.jarvis.domain.tool.ToolParameter
+import uz.jarvis.domain.tool.ToolResult
+import uz.jarvis.domain.tool.ToolSpec
+import uz.jarvis.domain.tool.VerificationPolicy
+
+/**
+ * Tools that read and manipulate the current screen (README §19).
+ *
+ * They are thin: every one of them delegates to [AccessibilityController] and
+ * translates the outcome into a [ToolResult] the agent can reason about.
+ */
+
+private fun serviceUnavailable() = ToolResult.Failure(
+    code = ToolErrorCode.SERVICE_UNAVAILABLE,
+    message = "The accessibility service is not running",
+    recoverable = false,
+    missingCapability = DeviceCapability.ACCESSIBILITY.name,
+)
+
+class ReadScreenTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "read_screen",
+        description = "Read what is currently on the screen",
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        readOnly = true,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val snapshot = controller.snapshot()
+        if (snapshot.empty) {
+            return ToolResult.Failure(
+                code = ToolErrorCode.TARGET_NOT_FOUND,
+                message = snapshot.screenTitle ?: "Nothing readable on screen",
+            )
+        }
+        return ToolResult.Success(
+            summary = "Read ${snapshot.elements.size} elements from ${snapshot.appLabel ?: snapshot.packageName}",
+            data = mapOf(
+                "app" to (snapshot.appLabel ?: snapshot.packageName.orEmpty()),
+                "screen" to snapshot.toPromptText(),
+            ),
+        )
+    }
+}
+
+class ClickElementTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "click_element",
+        description = "Tap an element on screen",
+        parameters = listOf(
+            ToolParameter(
+                name = "element_id",
+                type = ParameterType.STRING,
+                description = "Element id from the last read_screen, e.g. e4",
+                required = false,
+            ),
+            ToolParameter(
+                name = "text",
+                type = ParameterType.STRING,
+                description = "Visible text, content description or resource id to match",
+                required = false,
+            ),
+        ),
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val elementId = arguments.stringOrNull("element_id")
+        val text = arguments.stringOrNull("text")
+        if (elementId == null && text == null) {
+            return ToolResult.Failure(
+                code = ToolErrorCode.INVALID_ARGUMENTS,
+                message = "Give either element_id or text",
+            )
+        }
+        return when (val resolved = controller.resolve(elementId, text)) {
+            is AccessibilityController.ResolveResult.Found ->
+                if (controller.click(resolved.node)) {
+                    ToolResult.Success(
+                        summary = "Tapped ${text ?: elementId}",
+                        // The screen is re-observed by the agent before this is
+                        // treated as done (README §54).
+                        verified = false,
+                    )
+                } else {
+                    ToolResult.Failure(
+                        code = ToolErrorCode.TARGET_NOT_FOUND,
+                        message = "Found \"${text ?: elementId}\" but it did not accept a tap",
+                    )
+                }
+
+            is AccessibilityController.ResolveResult.Stale ->
+                ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, resolved.reason)
+
+            is AccessibilityController.ResolveResult.NotFound ->
+                ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, resolved.reason)
+        }
+    }
+}
+
+class LongClickElementTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "long_click_element",
+        description = "Press and hold an element on screen",
+        parameters = listOf(
+            ToolParameter("element_id", ParameterType.STRING, "Element id from read_screen", required = false),
+            ToolParameter("text", ParameterType.STRING, "Text or description to match", required = false),
+        ),
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val elementId = arguments.stringOrNull("element_id")
+        val text = arguments.stringOrNull("text")
+        return when (val resolved = controller.resolve(elementId, text)) {
+            is AccessibilityController.ResolveResult.Found ->
+                if (controller.longClick(resolved.node)) {
+                    ToolResult.Success("Long-pressed ${text ?: elementId}", verified = false)
+                } else {
+                    ToolResult.Failure(
+                        ToolErrorCode.NOT_SUPPORTED_ON_DEVICE,
+                        "That element does not support a long press",
+                    )
+                }
+
+            is AccessibilityController.ResolveResult.Stale ->
+                ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, resolved.reason)
+
+            is AccessibilityController.ResolveResult.NotFound ->
+                ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, resolved.reason)
+        }
+    }
+}
+
+class TypeTextTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "type_text",
+        description = "Type text into an input field",
+        parameters = listOf(
+            ToolParameter("text", ParameterType.STRING, "Text to enter"),
+            ToolParameter(
+                name = "field",
+                type = ParameterType.STRING,
+                description = "Which field: element id, hint or label. Defaults to the focused field.",
+                required = false,
+            ),
+        ),
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val text = arguments.string("text")
+        val field = arguments.stringOrNull("field")
+
+        val target = if (field != null) {
+            controller.resolve(field.takeIf { it.startsWith("e") && it.drop(1).all(Char::isDigit) }, field)
+        } else {
+            val focused = controller.snapshot().editable().firstOrNull { it.focused }
+                ?: controller.snapshot().editable().firstOrNull()
+            if (focused == null) {
+                return ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, "No input field on this screen")
+            }
+            controller.resolve(focused.id, null)
+        }
+
+        return when (target) {
+            is AccessibilityController.ResolveResult.Found ->
+                if (controller.setText(target.node, text)) {
+                    ToolResult.Success("Entered the text", verified = false)
+                } else {
+                    ToolResult.Failure(
+                        ToolErrorCode.NOT_SUPPORTED_ON_DEVICE,
+                        "That field did not accept text input",
+                    )
+                }
+
+            is AccessibilityController.ResolveResult.Stale ->
+                ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, target.reason)
+
+            is AccessibilityController.ResolveResult.NotFound ->
+                ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, target.reason)
+        }
+    }
+}
+
+class ScrollTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "scroll",
+        description = "Scroll the current screen",
+        parameters = listOf(
+            ToolParameter(
+                name = "direction",
+                type = ParameterType.STRING,
+                description = "up, down, left or right",
+                allowedValues = listOf("up", "down", "left", "right"),
+            ),
+        ),
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val direction = AccessibilityController.ScrollDirection.valueOf(
+            arguments.string("direction").uppercase(),
+        )
+        return if (controller.scroll(direction)) {
+            ToolResult.Success("Scrolled ${direction.name.lowercase()}", verified = false)
+        } else {
+            ToolResult.Failure(
+                ToolErrorCode.TARGET_NOT_FOUND,
+                "Nothing on this screen can scroll ${direction.name.lowercase()}",
+            )
+        }
+    }
+}
+
+class SwipeTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "swipe",
+        description = "Swipe between two points. Last resort when no element can be matched.",
+        parameters = listOf(
+            ToolParameter("from_x", ParameterType.INTEGER, "Start X in pixels", minimum = 0.0),
+            ToolParameter("from_y", ParameterType.INTEGER, "Start Y in pixels", minimum = 0.0),
+            ToolParameter("to_x", ParameterType.INTEGER, "End X in pixels", minimum = 0.0),
+            ToolParameter("to_y", ParameterType.INTEGER, "End Y in pixels", minimum = 0.0),
+        ),
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val dispatched = controller.swipe(
+            fromX = arguments.int("from_x"),
+            fromY = arguments.int("from_y"),
+            toX = arguments.int("to_x"),
+            toY = arguments.int("to_y"),
+        )
+        return if (dispatched) {
+            ToolResult.Success("Swiped", verified = false)
+        } else {
+            ToolResult.Failure(ToolErrorCode.NOT_SUPPORTED_ON_DEVICE, "The gesture could not be dispatched")
+        }
+    }
+}
+
+/** back / home / recents, as three small tools with no arguments. */
+class GlobalActionTool(
+    private val controller: AccessibilityController,
+    name: String,
+    description: String,
+    private val action: suspend () -> Boolean,
+) : Tool {
+
+    override val spec = ToolSpec(
+        name = name,
+        description = description,
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        return if (action()) {
+            ToolResult.Success(spec.description, verified = false)
+        } else {
+            ToolResult.Failure(ToolErrorCode.INTERNAL_ERROR, "${spec.name} was rejected by the system")
+        }
+    }
+
+    companion object {
+        fun back(controller: AccessibilityController) =
+            GlobalActionTool(controller, "press_back", "Go back") { controller.pressBack() }
+
+        fun home(controller: AccessibilityController) =
+            GlobalActionTool(controller, "press_home", "Go to the home screen") { controller.pressHome() }
+
+        fun recents(controller: AccessibilityController) =
+            GlobalActionTool(controller, "press_recents", "Show recent apps") { controller.pressRecents() }
+    }
+}

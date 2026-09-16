@@ -1,0 +1,41 @@
+# Local development stack. Production secrets never live in this file —
+# they come from the environment or a secret manager (README §30).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: jarvis
+      POSTGRES_PASSWORD: jarvis
+      POSTGRES_DB: jarvis
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jarvis"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  server:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      JARVIS_ADDR: ":8080"
+      JARVIS_ENV: development
+      JARVIS_DATABASE_URL: postgres://jarvis:jarvis@postgres:5432/jarvis?sslmode=disable
+      JARVIS_REDIS_URL: redis://redis:6379/0
+      JARVIS_JWT_SECRET: ${JARVIS_JWT_SECRET:?set JARVIS_JWT_SECRET in your shell or .env}
+      JARVIS_OPENAI_API_KEY: ${JARVIS_OPENAI_API_KEY:-}
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres-data:

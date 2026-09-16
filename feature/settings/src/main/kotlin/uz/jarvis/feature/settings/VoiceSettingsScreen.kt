@@ -1,0 +1,159 @@
+package uz.jarvis.feature.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import uz.jarvis.core.ui.components.SectionCard
+import uz.jarvis.core.ui.components.ToggleRow
+import uz.jarvis.domain.settings.AssistantLanguage
+import uz.jarvis.domain.settings.AssistantSettings
+import uz.jarvis.domain.settings.ConfirmationLevel
+import uz.jarvis.domain.settings.Verbosity
+
+/** Voice, language and autonomy settings (README §11, §22, §23, §27). */
+@Composable
+fun VoiceSettingsScreen(
+    settings: AssistantSettings,
+    availableVoices: List<String>,
+    onUpdate: ((AssistantSettings) -> AssistantSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+
+        SectionCard(title = "Wake word", subtitle = "Detected on your device, not in the cloud.") {
+            OutlinedTextField(
+                value = settings.voice.wakeWord,
+                onValueChange = { value ->
+                    onUpdate { current -> current.copy(voice = current.voice.copy(wakeWord = value.lowercase())) }
+                },
+                label = { Text("Phrase") },
+                singleLine = true,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            ToggleRow(
+                label = "Listen for the wake word",
+                checked = settings.voice.wakeWordEnabled,
+                description = "A notification shows whenever the microphone is open.",
+                onCheckedChange = { enabled ->
+                    onUpdate { current -> current.copy(voice = current.voice.copy(wakeWordEnabled = enabled)) }
+                },
+            )
+        }
+
+        SectionCard(title = "Speech") {
+            Text("Speed ${"%.1f".format(settings.voice.speechRate)}×", style = MaterialTheme.typography.bodyMedium)
+            Slider(
+                value = settings.voice.speechRate,
+                onValueChange = { rate ->
+                    onUpdate { current -> current.copy(voice = current.voice.copy(speechRate = rate)) }
+                },
+                valueRange = 0.5f..2.0f,
+            )
+            Text("Pitch ${"%.1f".format(settings.voice.pitch)}", style = MaterialTheme.typography.bodyMedium)
+            Slider(
+                value = settings.voice.pitch,
+                onValueChange = { pitch ->
+                    onUpdate { current -> current.copy(voice = current.voice.copy(pitch = pitch)) }
+                },
+                valueRange = 0.5f..2.0f,
+            )
+            ToggleRow(
+                label = "Stop speaking when I start talking",
+                checked = settings.voice.interruptOnUserSpeech,
+                onCheckedChange = { enabled ->
+                    onUpdate { current ->
+                        current.copy(voice = current.voice.copy(interruptOnUserSpeech = enabled))
+                    }
+                },
+            )
+            VoicePicker(settings, availableVoices, onUpdate)
+        }
+
+        SectionCard(title = "Language") {
+            AssistantLanguage.entries.forEach { language ->
+                TextButton(onClick = { onUpdate { current -> current.copy(language = language) } }) {
+                    Text(
+                        text = if (settings.language == language) "● ${language.displayName}" else language.displayName,
+                    )
+                }
+            }
+        }
+
+        SectionCard(
+            title = "Autonomy",
+            subtitle = "How often JARVIS checks with you before acting.",
+        ) {
+            ConfirmationLevel.entries.forEach { level ->
+                TextButton(onClick = { onUpdate { current -> current.copy(confirmationLevel = level) } }) {
+                    Text(
+                        text = (if (settings.confirmationLevel == level) "● " else "") + when (level) {
+                            ConfirmationLevel.CRITICAL_ONLY -> "Only irreversible actions"
+                            ConfirmationLevel.ELEVATED_AND_ABOVE -> "Messages, calls and above (recommended)"
+                            ConfirmationLevel.EVERYTHING -> "Ask before everything"
+                        },
+                    )
+                }
+            }
+            ToggleRow(
+                label = "Complete multi-step tasks on my behalf",
+                checked = settings.autonomousMode,
+                description = "Harmless intermediate steps run without asking.",
+                onCheckedChange = { enabled -> onUpdate { current -> current.copy(autonomousMode = enabled) } },
+            )
+        }
+
+        SectionCard(title = "Answers") {
+            Verbosity.entries.forEach { verbosity ->
+                TextButton(onClick = { onUpdate { current -> current.copy(verbosity = verbosity) } }) {
+                    Text((if (settings.verbosity == verbosity) "● " else "") + verbosity.name.lowercase())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoicePicker(
+    settings: AssistantSettings,
+    availableVoices: List<String>,
+    onUpdate: ((AssistantSettings) -> AssistantSettings) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    TextButton(onClick = { expanded = true }) {
+        Text(settings.voice.voiceName ?: "System default voice")
+    }
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenuItem(
+            text = { Text("System default") },
+            onClick = {
+                onUpdate { current -> current.copy(voice = current.voice.copy(voiceName = null)) }
+                expanded = false
+            },
+        )
+        availableVoices.forEach { voice ->
+            DropdownMenuItem(
+                text = { Text(voice) },
+                onClick = {
+                    onUpdate { current -> current.copy(voice = current.voice.copy(voiceName = voice)) }
+                    expanded = false
+                },
+            )
+        }
+    }
+}

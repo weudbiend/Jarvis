@@ -1,0 +1,4 @@
+# Copy to local.properties (git-ignored) and point at your Android SDK.
+# Android Studio is optional — see README §42; the command-line build only
+# needs the SDK plus JDK 17.
+sdk.dir=/home/you/Android/Sdk

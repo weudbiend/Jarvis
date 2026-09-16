@@ -1,0 +1,245 @@
+package uz.jarvis.core.voice
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import uz.jarvis.core.ai.AgentLoop
+import uz.jarvis.core.audio.MicrophoneState
+import uz.jarvis.core.common.Logger
+import uz.jarvis.core.common.NoOpLogger
+import uz.jarvis.domain.assistant.AgentEvent
+import uz.jarvis.domain.assistant.AgentStopReason
+import uz.jarvis.domain.assistant.AssistantRequest
+import uz.jarvis.domain.assistant.InputChannel
+import uz.jarvis.domain.assistant.PendingConfirmation
+import uz.jarvis.domain.audio.SpeechError
+import uz.jarvis.domain.audio.SpeechEvent
+import uz.jarvis.domain.audio.SpeechRecognizer
+import uz.jarvis.domain.audio.TextToSpeechEngine
+import uz.jarvis.domain.audio.WakeWordDetector
+import uz.jarvis.domain.settings.AssistantSettings
+
+/**
+ * Wake word -> speech recognition -> AI reasoning -> tool execution -> speech.
+ *
+ * README §8 requires these to be independent modules; this controller is the
+ * only thing that knows the order they run in, and it holds the state the UI
+ * shows (README §12 — the user must always know when the mic is live).
+ */
+class VoiceSessionController(
+    private val scope: CoroutineScope,
+    private val wakeWordDetector: WakeWordDetector,
+    private val speechRecognizer: SpeechRecognizer,
+    private val textToSpeech: TextToSpeechEngine,
+    private val agentLoop: AgentLoop,
+    private val settingsProvider: suspend () -> AssistantSettings,
+    private val onTurnFinished: suspend (AssistantRequest, String) -> Unit = { _, _ -> },
+    private val logger: Logger = NoOpLogger,
+) {
+
+    private val _state = MutableStateFlow(VoiceSessionState())
+    val state: StateFlow<VoiceSessionState> = _state.asStateFlow()
+
+    private var wakeWordJob: Job? = null
+    private var turnJob: Job? = null
+    private var listenJob: Job? = null
+
+    /** Starts the local wake-word gate. Safe to call repeatedly. */
+    fun startWakeWordListening() {
+        if (wakeWordJob?.isActive == true) return
+        if (!wakeWordDetector.isAvailable) {
+            _state.value = _state.value.copy(
+                microphone = MicrophoneState.IDLE,
+                error = "Microphone permission is needed for the wake word",
+            )
+            return
+        }
+        wakeWordJob = scope.launch {
+            _state.value = _state.value.copy(microphone = MicrophoneState.WAKE_WORD, error = null)
+            wakeWordDetector.detections().collectLatest {
+                logger.debug(TAG, "Wake word detected")
+                startListening()
+            }
+        }
+    }
+
+    fun stopWakeWordListening() {
+        wakeWordJob?.cancel()
+        wakeWordJob = null
+        if (_state.value.microphone == MicrophoneState.WAKE_WORD) {
+            _state.value = _state.value.copy(microphone = MicrophoneState.IDLE)
+        }
+    }
+
+    /** Opens the microphone for one command. */
+    fun startListening() {
+        if (listenJob?.isActive == true) return
+
+        listenJob = scope.launch {
+            val settings = settingsProvider()
+            // The user talking wins over JARVIS talking, unless they asked
+            // otherwise (README §11).
+            if (settings.voice.interruptOnUserSpeech) textToSpeech.stop()
+            _state.value = _state.value.copy(
+                microphone = MicrophoneState.LISTENING,
+                partialTranscript = "",
+                error = null,
+            )
+            speechRecognizer.listen(settings.language.tag).collect { event ->
+                when (event) {
+                    is SpeechEvent.ReadyForSpeech -> Unit
+                    is SpeechEvent.RmsChanged ->
+                        _state.value = _state.value.copy(inputLevel = event.rms)
+
+                    is SpeechEvent.PartialTranscript ->
+                        _state.value = _state.value.copy(partialTranscript = event.text)
+
+                    is SpeechEvent.FinalTranscript -> {
+                        _state.value = _state.value.copy(
+                            microphone = MicrophoneState.IDLE,
+                            partialTranscript = "",
+                        )
+                        submit(event.text, InputChannel.VOICE)
+                    }
+
+                    is SpeechEvent.Error -> {
+                        _state.value = _state.value.copy(
+                            microphone = MicrophoneState.IDLE,
+                            partialTranscript = "",
+                            error = event.message,
+                        )
+                        if (event.reason == SpeechError.PERMISSION_DENIED) stopWakeWordListening()
+                    }
+                }
+            }
+        }
+    }
+
+    fun stopListening() {
+        listenJob?.cancel()
+        listenJob = null
+        if (_state.value.microphone == MicrophoneState.LISTENING) {
+            _state.value = _state.value.copy(microphone = MicrophoneState.IDLE, partialTranscript = "")
+        }
+    }
+
+    /** Text input path — the same agent, without the microphone (README §37). */
+    fun submitText(text: String) = submit(text, InputChannel.TEXT)
+
+    fun cancelCurrentTurn() {
+        turnJob?.cancel()
+        turnJob = null
+        textToSpeech.stop()
+        _state.value = _state.value.copy(phase = VoicePhase.IDLE, activeTool = null)
+    }
+
+    private fun submit(text: String, channel: InputChannel) {
+        if (text.isBlank()) return
+        turnJob?.cancel()
+        turnJob = scope.launch {
+            val settings = settingsProvider()
+            val request = AssistantRequest(
+                text = text,
+                channel = channel,
+                conversationId = _state.value.conversationId,
+            )
+            _state.value = _state.value.copy(
+                phase = VoicePhase.THINKING,
+                lastUserText = text,
+                error = null,
+            )
+
+            agentLoop.handle(request, _state.value.pendingConfirmation).collect { event ->
+                when (event) {
+                    is AgentEvent.Thinking ->
+                        _state.value = _state.value.copy(phase = VoicePhase.THINKING, note = event.note)
+
+                    is AgentEvent.ToolStarted ->
+                        _state.value = _state.value.copy(
+                            phase = VoicePhase.ACTING,
+                            activeTool = event.toolName,
+                        )
+
+                    is AgentEvent.ToolFinished ->
+                        _state.value = _state.value.copy(activeTool = null)
+
+                    is AgentEvent.Speaking -> Unit
+
+                    is AgentEvent.Finished -> {
+                        val outcome = event.outcome
+                        _state.value = _state.value.copy(
+                            phase = VoicePhase.SPEAKING,
+                            lastReply = outcome.reply,
+                            pendingConfirmation = outcome.pendingConfirmation,
+                            activeTool = null,
+                        )
+                        onTurnFinished(request, outcome.reply)
+
+                        if (channel == InputChannel.VOICE || outcome.pendingConfirmation != null) {
+                            speak(outcome.reply, settings)
+                        }
+
+                        _state.value = _state.value.copy(phase = VoicePhase.IDLE, note = null)
+
+                        // A pending confirmation means the user is expected to
+                        // answer right now, so reopen the microphone for them.
+                        if (outcome.stopReason == AgentStopReason.NEEDS_CONFIRMATION &&
+                            channel == InputChannel.VOICE &&
+                            scope.isActive
+                        ) {
+                            startListening()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun speak(text: String, settings: AssistantSettings) {
+        textToSpeech.prepare(settings.language.tag)
+        textToSpeech.setSpeechRate(settings.voice.speechRate)
+        textToSpeech.setPitch(settings.voice.pitch)
+        textToSpeech.selectVoice(settings.voice.voiceName)
+        textToSpeech.speak(text, flush = true)
+    }
+
+    fun clearPendingConfirmation() {
+        _state.value = _state.value.copy(pendingConfirmation = null)
+    }
+
+    fun shutdown() {
+        stopWakeWordListening()
+        stopListening()
+        turnJob?.cancel()
+        textToSpeech.stop()
+    }
+
+    private companion object {
+        const val TAG = "VoiceSession"
+    }
+}
+
+enum class VoicePhase { IDLE, THINKING, ACTING, SPEAKING }
+
+/** Everything the assistant UI needs to render, in one immutable value. */
+data class VoiceSessionState(
+    val conversationId: String = "default",
+    val microphone: MicrophoneState = MicrophoneState.IDLE,
+    val phase: VoicePhase = VoicePhase.IDLE,
+    val partialTranscript: String = "",
+    val lastUserText: String? = null,
+    val lastReply: String? = null,
+    val activeTool: String? = null,
+    val note: String? = null,
+    val inputLevel: Float = 0f,
+    val pendingConfirmation: PendingConfirmation? = null,
+    val error: String? = null,
+) {
+    val isListening: Boolean get() = microphone == MicrophoneState.LISTENING
+    val isBusy: Boolean get() = phase != VoicePhase.IDLE
+}

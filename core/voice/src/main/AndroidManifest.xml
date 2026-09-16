@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
+    <application>
+        <!-- System assistant integration (README §8). -->
+        <service
+            android:name="uz.jarvis.core.voice.JarvisVoiceInteractionService"
+            android:exported="true"
+            android:label="@string/jarvis_voice_interaction_label"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/jarvis_voice_interaction_service" />
+        </service>
+
+        <service
+            android:name="uz.jarvis.core.voice.JarvisVoiceInteractionSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service
+            android:name="uz.jarvis.core.voice.JarvisRecognitionService"
+            android:exported="true"
+            android:label="@string/jarvis_voice_interaction_label">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/jarvis_recognition_service" />
+        </service>
+
+        <!-- Wake-word foreground service (README §36). -->
+        <service
+            android:name="uz.jarvis.core.voice.JarvisAssistantService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+    </application>
+</manifest>
