@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import uz.jarvis.core.ui.components.SectionCard
@@ -36,28 +37,27 @@ fun AccountScreen(
 
     Column(modifier.fillMaxSize().padding(vertical = 12.dp)) {
         if (signedIn) {
-            SectionCard(title = account?.email ?: "Signed in") {
-                Text("Plan: ${account?.plan ?: "beta"}")
-                if (account?.beta == true) Text("Beta build — thank you for testing.")
-                TextButton(onClick = onLogout) { Text("Sign out") }
+            SectionCard(title = account?.email ?: stringResource(R.string.account_signed_in)) {
+                Text(stringResource(R.string.account_plan, account?.plan ?: "beta"))
+                if (account?.beta == true) Text(stringResource(R.string.account_beta))
+                TextButton(onClick = onLogout) { Text(stringResource(R.string.account_sign_out)) }
             }
         } else {
             SectionCard(
-                title = "Sign in",
-                subtitle = "Your account is what lets JARVIS reach its AI backend. " +
-                    "No AI keys are stored in the app.",
+                title = stringResource(R.string.account_sign_in),
+                subtitle = stringResource(R.string.account_sign_in_subtitle),
             ) {
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Email") },
+                    label = { Text(stringResource(R.string.account_email)) },
                     singleLine = true,
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Password") },
+                    label = { Text(stringResource(R.string.account_password)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.padding(top = 8.dp),
@@ -70,13 +70,13 @@ fun AccountScreen(
                     enabled = !busy && email.isNotBlank() && password.isNotBlank(),
                     modifier = Modifier.padding(top = 12.dp),
                 ) {
-                    Text("Sign in")
+                    Text(stringResource(R.string.account_sign_in))
                 }
                 TextButton(
                     onClick = { onRegister(email.trim(), password) },
                     enabled = !busy && email.isNotBlank() && password.length >= 8,
                 ) {
-                    Text("Create an account")
+                    Text(stringResource(R.string.account_create))
                 }
             }
         }

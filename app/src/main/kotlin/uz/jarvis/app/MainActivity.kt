@@ -68,9 +68,11 @@ class MainActivity : ComponentActivity() {
     private fun shareDiagnostics(report: String) {
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_SUBJECT, "JARVIS diagnostics")
+            putExtra(android.content.Intent.EXTRA_SUBJECT, getString(R.string.diagnostics_share_subject))
             putExtra(android.content.Intent.EXTRA_TEXT, report)
         }
-        startActivity(android.content.Intent.createChooser(intent, "Send diagnostics"))
+        startActivity(
+            android.content.Intent.createChooser(intent, getString(R.string.diagnostics_share_title)),
+        )
     }
 }

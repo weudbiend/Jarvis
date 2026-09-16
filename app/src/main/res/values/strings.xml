@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">JARVIS</string>
+    <string name="app_name" translatable="false">JARVIS</string>
+    <string name="nav_assistant" translatable="false">JARVIS</string>
+    <string name="nav_conversation">Conversation</string>
+    <string name="nav_permissions">Permission Center</string>
+    <string name="nav_voice">Voice settings</string>
+    <string name="nav_memory">Memory</string>
+    <string name="nav_capabilities">Connected capabilities</string>
+    <string name="nav_usage">Usage</string>
+    <string name="nav_account">Account</string>
+    <string name="nav_privacy">Privacy</string>
+    <string name="nav_diagnostics">Diagnostics</string>
+    <string name="nav_back">Back</string>
+    <string name="nav_menu">Menu</string>
+    <string name="diagnostics_share_title">Send diagnostics</string>
+    <string name="diagnostics_share_subject">JARVIS diagnostics</string>
 </resources>

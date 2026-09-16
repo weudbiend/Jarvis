@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orb_listening">СЛУШАЮ</string>
+    <string name="orb_working">РАБОТАЮ</string>
+    <string name="orb_idle">НАЖМИТЕ ИЛИ СКАЖИТЕ «JARVIS»</string>
+</resources>

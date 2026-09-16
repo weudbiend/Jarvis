@@ -1,8 +1,9 @@
 # JARVIS architecture
 
 This document describes what exists in the repository today and where each part
-of the README's specification lives. The README remains the product
-specification and architectural contract; this is the map.
+of the specification lives. The `README` is the product specification and
+`docs/MASTER_INSTRUCTION.md` is the engineering contract; this is the map, and
+`docs/FEATURE_STATUS.md` is the honest account of what has actually been run.
 
 ## Shape of the system
 
@@ -28,7 +29,7 @@ Android APIs
 | `:domain` | Kotlin JVM | Models and contracts: tools, UI snapshot, memory, permissions, settings |
 | `:core:common` | Kotlin JVM | Logger, redaction, dispatchers, text matching |
 | `:core:tools` | Kotlin JVM | Tool Engine: registry, validation, capability gate, confirmation, audit log |
-| `:core:ai` | Kotlin JVM | Agent loop, model routing, local command interpreter, context building |
+| `:core:ai` | Kotlin JVM | Agent loop, model routing, local command interpreter, interruption, context building, execution trace |
 | `:core:memory` | Kotlin JVM | Short-term context and what may be remembered |
 | `:core:accessibility` | Android lib | `AccessibilityService`, `AccessibilityController`, screen tools |
 | `:core:notifications` | Android lib | `NotificationListenerService`, recent-notification store, tool |
@@ -93,6 +94,20 @@ and change one line in `AppContainer` (§9).
 
 **Nothing is backed up.** Session token, memory and history are excluded from
 Android backup and device transfer (§30, §55).
+
+**The agent speaks in message ids, not sentences.** `AgentOutcome.reply` is an
+`AssistantMessage`: either text the model produced in the user's language, or a
+`LocalMessageId` that the Android layer renders from Uzbek, Russian or English
+resources. That is what keeps an Uzbek conversation from ending in an English
+error (master instruction §42).
+
+**Every run leaves a trace.** `AgentTrace` records request, plan, tool,
+observation, verification and response with redaction applied at capture, and
+the Diagnostics screen shows the last twenty runs (master instruction §57).
+
+**One request has a time budget.** 90 seconds, after which the loop stops and
+says so, alongside the step limit and the per-tool timeout (master instruction
+§28).
 
 ## Not implemented, on purpose
 

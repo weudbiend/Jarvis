@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import uz.jarvis.core.ui.components.SectionCard
 import uz.jarvis.core.ui.components.ToggleRow
@@ -36,28 +37,34 @@ fun VoiceSettingsScreen(
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
 
-        SectionCard(title = "Wake word", subtitle = "Detected on your device, not in the cloud.") {
+        SectionCard(
+            title = stringResource(R.string.voice_wake_word_title),
+            subtitle = stringResource(R.string.voice_wake_word_subtitle),
+        ) {
             OutlinedTextField(
                 value = settings.voice.wakeWord,
                 onValueChange = { value ->
                     onUpdate { current -> current.copy(voice = current.voice.copy(wakeWord = value.lowercase())) }
                 },
-                label = { Text("Phrase") },
+                label = { Text(stringResource(R.string.voice_wake_word_label)) },
                 singleLine = true,
                 modifier = Modifier.padding(top = 8.dp),
             )
             ToggleRow(
-                label = "Listen for the wake word",
+                label = stringResource(R.string.voice_wake_word_toggle),
                 checked = settings.voice.wakeWordEnabled,
-                description = "A notification shows whenever the microphone is open.",
+                description = stringResource(R.string.voice_wake_word_toggle_detail),
                 onCheckedChange = { enabled ->
                     onUpdate { current -> current.copy(voice = current.voice.copy(wakeWordEnabled = enabled)) }
                 },
             )
         }
 
-        SectionCard(title = "Speech") {
-            Text("Speed ${"%.1f".format(settings.voice.speechRate)}×", style = MaterialTheme.typography.bodyMedium)
+        SectionCard(title = stringResource(R.string.voice_speech_title)) {
+            Text(
+                text = stringResource(R.string.voice_speed, "%.1f".format(settings.voice.speechRate)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Slider(
                 value = settings.voice.speechRate,
                 onValueChange = { rate ->
@@ -65,7 +72,10 @@ fun VoiceSettingsScreen(
                 },
                 valueRange = 0.5f..2.0f,
             )
-            Text("Pitch ${"%.1f".format(settings.voice.pitch)}", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = stringResource(R.string.voice_pitch, "%.1f".format(settings.voice.pitch)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Slider(
                 value = settings.voice.pitch,
                 onValueChange = { pitch ->
@@ -74,7 +84,7 @@ fun VoiceSettingsScreen(
                 valueRange = 0.5f..2.0f,
             )
             ToggleRow(
-                label = "Stop speaking when I start talking",
+                label = stringResource(R.string.voice_interrupt),
                 checked = settings.voice.interruptOnUserSpeech,
                 onCheckedChange = { enabled ->
                     onUpdate { current ->
@@ -85,7 +95,7 @@ fun VoiceSettingsScreen(
             VoicePicker(settings, availableVoices, onUpdate)
         }
 
-        SectionCard(title = "Language") {
+        SectionCard(title = stringResource(R.string.voice_language_title)) {
             AssistantLanguage.entries.forEach { language ->
                 TextButton(onClick = { onUpdate { current -> current.copy(language = language) } }) {
                     Text(
@@ -96,32 +106,42 @@ fun VoiceSettingsScreen(
         }
 
         SectionCard(
-            title = "Autonomy",
-            subtitle = "How often JARVIS checks with you before acting.",
+            title = stringResource(R.string.voice_autonomy_title),
+            subtitle = stringResource(R.string.voice_autonomy_subtitle),
         ) {
             ConfirmationLevel.entries.forEach { level ->
                 TextButton(onClick = { onUpdate { current -> current.copy(confirmationLevel = level) } }) {
                     Text(
-                        text = (if (settings.confirmationLevel == level) "● " else "") + when (level) {
-                            ConfirmationLevel.CRITICAL_ONLY -> "Only irreversible actions"
-                            ConfirmationLevel.ELEVATED_AND_ABOVE -> "Messages, calls and above (recommended)"
-                            ConfirmationLevel.EVERYTHING -> "Ask before everything"
-                        },
+                        text = (if (settings.confirmationLevel == level) "● " else "") + stringResource(
+                            when (level) {
+                                ConfirmationLevel.CRITICAL_ONLY -> R.string.voice_confirm_critical
+                                ConfirmationLevel.ELEVATED_AND_ABOVE -> R.string.voice_confirm_elevated
+                                ConfirmationLevel.EVERYTHING -> R.string.voice_confirm_everything
+                            },
+                        ),
                     )
                 }
             }
             ToggleRow(
-                label = "Complete multi-step tasks on my behalf",
+                label = stringResource(R.string.voice_autonomous_toggle),
                 checked = settings.autonomousMode,
-                description = "Harmless intermediate steps run without asking.",
+                description = stringResource(R.string.voice_autonomous_detail),
                 onCheckedChange = { enabled -> onUpdate { current -> current.copy(autonomousMode = enabled) } },
             )
         }
 
-        SectionCard(title = "Answers") {
+        SectionCard(title = stringResource(R.string.voice_answers_title)) {
             Verbosity.entries.forEach { verbosity ->
                 TextButton(onClick = { onUpdate { current -> current.copy(verbosity = verbosity) } }) {
-                    Text((if (settings.verbosity == verbosity) "● " else "") + verbosity.name.lowercase())
+                    Text(
+                        (if (settings.verbosity == verbosity) "● " else "") + stringResource(
+                            when (verbosity) {
+                                Verbosity.BRIEF -> R.string.verbosity_brief
+                                Verbosity.NORMAL -> R.string.verbosity_normal
+                                Verbosity.DETAILED -> R.string.verbosity_detailed
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -136,11 +156,11 @@ private fun VoicePicker(
 ) {
     var expanded by remember { mutableStateOf(false) }
     TextButton(onClick = { expanded = true }) {
-        Text(settings.voice.voiceName ?: "System default voice")
+        Text(settings.voice.voiceName ?: stringResource(R.string.voice_default_voice))
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         DropdownMenuItem(
-            text = { Text("System default") },
+            text = { Text(stringResource(R.string.voice_system_default)) },
             onClick = {
                 onUpdate { current -> current.copy(voice = current.voice.copy(voiceName = null)) }
                 expanded = false

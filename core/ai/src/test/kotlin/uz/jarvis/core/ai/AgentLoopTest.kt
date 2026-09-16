@@ -17,7 +17,9 @@ import uz.jarvis.domain.assistant.AgentEvent
 import uz.jarvis.domain.assistant.AgentStopReason
 import uz.jarvis.domain.assistant.AgentTurnRequest
 import uz.jarvis.domain.assistant.AssistantGateway
+import uz.jarvis.domain.assistant.AssistantMessage
 import uz.jarvis.domain.assistant.AssistantRequest
+import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.assistant.InputChannel
 import uz.jarvis.domain.assistant.PendingConfirmation
 import uz.jarvis.domain.permission.DeviceCapability
@@ -151,7 +153,7 @@ class AgentLoopTest {
         val events = loop.handle(request("show me telegram messages")).toList()
         val outcome = outcomeOf(events)
 
-        assertEquals("Telegram is open.", outcome.reply)
+        assertEquals(AssistantMessage.Model("Telegram is open."), outcome.reply)
         assertEquals(AgentStopReason.COMPLETED, outcome.stopReason)
         assertEquals(1, tool.calls.size)
         // The second turn carries the tool result back to the model.
@@ -213,7 +215,7 @@ class AgentLoopTest {
         val confirmed = outcomeOf(loop.handle(request("confirm"), pending).toList())
         assertEquals(1, tool.calls.size)
         assertEquals(AgentStopReason.COMPLETED, confirmed.stopReason)
-        assertEquals("Sent.", confirmed.reply)
+        assertEquals(AssistantMessage.Model("Sent."), confirmed.reply)
         // The model is told what the confirmed tool actually did.
         assertEquals("send_sms", gateway.requests.last().toolResults.single().toolName)
     }
@@ -223,14 +225,14 @@ class AgentLoopTest {
         val tool = FakeTool(smsSpec)
         val (loop, _) = loop(listOf(tool), mutableListOf())
         val pending = PendingConfirmation(
-            prompt = "Send an SMS. Confirm?",
+            action = "Send an SMS",
             call = ToolCall("1", "send_sms", JsonObject(emptyMap())),
             createdAtEpochMillis = 0,
         )
 
         val outcome = outcomeOf(loop.handle(request("no"), pending).toList())
 
-        assertEquals("Cancelled.", outcome.reply)
+        assertEquals(AssistantMessage.local(LocalMessageId.CANCELLED), outcome.reply)
         assertEquals(0, tool.calls.size)
     }
 

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_conversation">Suhbat</string>
+    <string name="nav_permissions">Ruxsatlar markazi</string>
+    <string name="nav_voice">Ovoz</string>
+    <string name="nav_memory">Xotira</string>
+    <string name="nav_capabilities">Imkoniyatlar</string>
+    <string name="nav_usage">Foydalanish</string>
+    <string name="nav_account">Hisob</string>
+    <string name="nav_privacy">Maxfiylik</string>
+    <string name="nav_diagnostics">Diagnostika</string>
+    <string name="nav_back">Orqaga</string>
+    <string name="nav_menu">Menyu</string>
+    <string name="diagnostics_share_title">Diagnostikani yuborish</string>
+    <string name="diagnostics_share_subject">JARVIS diagnostikasi</string>
+</resources>

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_wake_word_title">Ключевое слово</string>
+    <string name="voice_wake_word_subtitle">Распознаётся на устройстве, а не в облаке.</string>
+    <string name="voice_wake_word_label">Фраза</string>
+    <string name="voice_wake_word_toggle">Слушать ключевое слово</string>
+    <string name="voice_wake_word_toggle_detail">Пока микрофон открыт, показывается уведомление.</string>
+    <string name="voice_speech_title">Речь</string>
+    <string name="voice_speed">Скорость %1$s×</string>
+    <string name="voice_pitch">Тон %1$s</string>
+    <string name="voice_interrupt">Замолкать, когда я начинаю говорить</string>
+    <string name="voice_default_voice">Системный голос</string>
+    <string name="voice_system_default">Системный по умолчанию</string>
+    <string name="voice_language_title">Язык</string>
+    <string name="voice_autonomy_title">Самостоятельность</string>
+    <string name="voice_autonomy_subtitle">Как часто JARVIS спрашивает разрешение перед действием.</string>
+    <string name="voice_confirm_critical">Только необратимые действия</string>
+    <string name="voice_confirm_elevated">Сообщения, звонки и важнее (рекомендуется)</string>
+    <string name="voice_confirm_everything">Спрашивать обо всём</string>
+    <string name="voice_autonomous_toggle">Выполнять многошаговые задачи за меня</string>
+    <string name="voice_autonomous_detail">Безобидные промежуточные шаги выполняются без вопросов.</string>
+    <string name="voice_answers_title">Ответы</string>
+    <string name="verbosity_brief">Кратко</string>
+    <string name="verbosity_normal">Обычно</string>
+    <string name="verbosity_detailed">Подробно</string>
+
+    <string name="privacy_cloud_title">Что покидает устройство</string>
+    <string name="privacy_cloud_body">JARVIS отправляет минимум контекста, нужный для запроса, — не весь экран и не всю историю уведомлений.</string>
+    <string name="privacy_minimise">Минимизировать данные, уходящие в облако</string>
+    <string name="privacy_notifications">Хранить последние уведомления в памяти</string>
+    <string name="privacy_notifications_detail">Нужно для ответа «кто мне написал?». На диск не записывается.</string>
+    <string name="privacy_sync_memory">Синхронизировать память с аккаунтом</string>
+    <string name="privacy_sync_memory_detail">По умолчанию выключено: память остаётся на телефоне.</string>
+    <string name="privacy_diagnostics">Собирать диагностику для бета-сборок</string>
+    <string name="privacy_data_title">Ваши данные</string>
+    <string name="privacy_data_subtitle">Они принадлежат вам: удалить можно в любой момент.</string>
+    <string name="privacy_clear_conversations">Очистить историю диалогов</string>
+    <string name="privacy_forget_memory">Удалить всё, что помнит JARVIS</string>
+    <string name="privacy_delete_account">Удалить аккаунт</string>
+
+    <string name="capabilities_summary">Готово к работе: %1$d из %2$d возможностей.</string>
+    <string name="capabilities_ready">Готово</string>
+    <string name="capabilities_blocked">Недоступно</string>
+    <string name="capabilities_needs">нужен доступ: %1$s</string>
+    <string name="capabilities_always_confirmed">всегда с подтверждением</string>
+    <string name="capabilities_confirmed_by_default">по умолчанию с подтверждением</string>
+    <string name="capabilities_needs_internet">нужен интернет</string>
+
+    <string name="usage_period">Текущий период</string>
+    <string name="usage_loading">Загрузка статистики…</string>
+    <string name="usage_requests">Запросов: %1$d</string>
+    <string name="usage_input_tokens">Входных токенов: %1$d</string>
+    <string name="usage_output_tokens">Выходных токенов: %1$d</string>
+    <string name="usage_cost">Оценка стоимости: $%1$s</string>
+    <string name="usage_quota">Осталось запросов: %1$d из %2$s</string>
+    <string name="usage_refresh">Обновить</string>
+
+    <string name="account_signed_in">Вы вошли</string>
+    <string name="account_plan">Тариф: %1$s</string>
+    <string name="account_beta">Бета-сборка — спасибо за тестирование.</string>
+    <string name="account_sign_out">Выйти</string>
+    <string name="account_sign_in">Войти</string>
+    <string name="account_sign_in_subtitle">Аккаунт нужен, чтобы JARVIS мог обращаться к своему ИИ-серверу. Ключи ИИ в приложении не хранятся.</string>
+    <string name="account_email">Электронная почта</string>
+    <string name="account_password">Пароль</string>
+    <string name="account_create">Создать аккаунт</string>
+
+    <string name="diagnostics_intro">Последние выполнения инструментов. Аргументы записываются уже очищенными.</string>
+    <string name="diagnostics_export">Выгрузить диагностику</string>
+    <string name="diagnostics_traces">Последние запуски агента</string>
+    <string name="diagnostics_ok">успешно</string>
+    <string name="diagnostics_ok_unverified">успешно (не подтверждено)</string>
+    <string name="diagnostics_awaiting_confirmation">ожидает подтверждения</string>
+</resources>

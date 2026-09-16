@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_listening_channel">Ключевое слово</string>
+    <string name="jarvis_listening_title">JARVIS ждёт ключевое слово</string>
+    <string name="jarvis_listening_text">Ключевое слово распознаётся на устройстве. Пока вы не произнесёте команду, ничего никуда не отправляется.</string>
+    <string name="jarvis_listening_stop">Остановить</string>
+
+    <string name="assistant_ack_done">Готово.</string>
+    <string name="assistant_ack_back">Назад.</string>
+    <string name="assistant_ack_home">Главный экран.</string>
+    <string name="assistant_cancelled">Отменено.</string>
+    <string name="assistant_confirm_action">%1$s. Выполнить?</string>
+    <string name="assistant_confirmation_unclear">Нужен ясный ответ: да или нет. %1$s. Выполнить?</string>
+    <string name="assistant_offline_limited">Нет связи, поэтому доступны только базовые действия на устройстве.</string>
+    <string name="assistant_backend_unreachable">Не удалось связаться с сервером.</string>
+    <string name="assistant_retries_exhausted">Я попробовал несколько раз, но не получилось.</string>
+    <string name="assistant_step_limit">Я остановился после %1$s шагов, задача не завершена.</string>
+    <string name="assistant_time_budget">Это заняло слишком много времени, я остановился.</string>
+    <string name="assistant_missing_permission">У меня нет доступа к разрешению «%1$s». Его можно включить в Центре разрешений.</string>
+    <string name="assistant_accessibility_unavailable">Специальные возможности отключены. Включите JARVIS в «Настройки → Специальные возможности».</string>
+    <string name="assistant_element_not_found">Я не нашёл это на экране.</string>
+    <string name="assistant_app_not_found">%1$s</string>
+    <string name="assistant_ambiguous_target">%1$s Кого именно вы имели в виду?</string>
+    <string name="assistant_network_unavailable">Сейчас нет подключения к сети.</string>
+    <string name="assistant_tool_failed">Не получилось: %1$s</string>
+</resources>

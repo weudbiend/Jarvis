@@ -1,5 +1,6 @@
 package uz.jarvis.app
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -41,17 +43,17 @@ import uz.jarvis.feature.settings.UsageScreen
 import uz.jarvis.feature.settings.VoiceSettingsScreen
 
 /** The ten screens listed in README §37, behind one nav graph. */
-enum class JarvisDestination(val route: String, val title: String) {
-    ASSISTANT("assistant", "JARVIS"),
-    CONVERSATION("conversation", "Conversation"),
-    PERMISSIONS("permissions", "Permission Center"),
-    VOICE("voice", "Voice settings"),
-    MEMORY("memory", "Memory"),
-    CAPABILITIES("capabilities", "Connected capabilities"),
-    USAGE("usage", "Usage"),
-    ACCOUNT("account", "Account"),
-    PRIVACY("privacy", "Privacy"),
-    DIAGNOSTICS("diagnostics", "Diagnostics"),
+enum class JarvisDestination(val route: String, @StringRes val title: Int) {
+    ASSISTANT("assistant", R.string.nav_assistant),
+    CONVERSATION("conversation", R.string.nav_conversation),
+    PERMISSIONS("permissions", R.string.nav_permissions),
+    VOICE("voice", R.string.nav_voice),
+    MEMORY("memory", R.string.nav_memory),
+    CAPABILITIES("capabilities", R.string.nav_capabilities),
+    USAGE("usage", R.string.nav_usage),
+    ACCOUNT("account", R.string.nav_account),
+    PRIVACY("privacy", R.string.nav_privacy),
+    DIAGNOSTICS("diagnostics", R.string.nav_diagnostics),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,24 +75,27 @@ fun JarvisApp(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(current.title) },
+                title = { Text(stringResource(current.title)) },
                 navigationIcon = {
                     if (current != JarvisDestination.ASSISTANT) {
                         IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.nav_back),
+                            )
                         }
                     }
                 },
                 actions = {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Menu")
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.nav_menu))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         JarvisDestination.entries
                             .filter { it != JarvisDestination.ASSISTANT }
                             .forEach { destination ->
                                 DropdownMenuItem(
-                                    text = { Text(destination.title) },
+                                    text = { Text(stringResource(destination.title)) },
                                     onClick = {
                                         menuOpen = false
                                         navController.navigateSingleTop(destination)
@@ -131,6 +136,8 @@ fun JarvisApp(
                     state = state,
                     onMicrophoneTapped = assistantViewModel::onMicrophoneTapped,
                     onSend = assistantViewModel::onSend,
+                    onConfirm = assistantViewModel::onConfirm,
+                    onDecline = assistantViewModel::onDecline,
                     onCancel = assistantViewModel::onCancel,
                     onOpenPermissions = { navController.navigateSingleTop(JarvisDestination.PERMISSIONS) },
                     onOpenConversation = { navController.navigateSingleTop(JarvisDestination.CONVERSATION) },
@@ -232,6 +239,7 @@ fun JarvisApp(
             composable(JarvisDestination.DIAGNOSTICS.route) {
                 DiagnosticsScreen(
                     executions = container.toolAuditLog.recent(),
+                    traces = container.agentTraces.recent().map { it.render() },
                     onExport = {
                         onShareDiagnostics(
                             container.diagnosticsExporter.export(

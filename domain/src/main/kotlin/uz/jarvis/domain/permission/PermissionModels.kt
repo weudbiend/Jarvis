@@ -33,8 +33,11 @@ enum class PermissionState {
 }
 
 /**
- * A capability requirement, described well enough that the UI can tell the user
- * what to do without hardcoding copy in the screens.
+ * How one capability is granted on this device.
+ *
+ * It carries the mechanism only. The words shown to the user — why JARVIS wants
+ * it and how to turn it on — live in localised string resources next to the
+ * screen that displays them (master instruction §42).
  */
 data class PermissionRequirement(
     val capability: DeviceCapability,
@@ -43,8 +46,6 @@ data class PermissionRequirement(
     val androidPermissions: List<String> = emptyList(),
     /** Settings intent action that takes the user to the right toggle, when one exists. */
     val settingsAction: String? = null,
-    val rationale: String,
-    val howToEnable: String,
     /** JARVIS still works without it, only with fewer tools. */
     val optional: Boolean = true,
 )

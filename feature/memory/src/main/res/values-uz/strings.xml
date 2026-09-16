@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_intro">JARVIS siz haqingizda eslab qolgan hamma narsa shu yerda.</string>
+    <string name="memory_forget">Unutish</string>
+    <string name="memory_forget_all">Hammasini unutish</string>
+    <string name="memory_local_only">faqat shu qurilmada saqlanadi</string>
+    <string name="memory_kind_identity">shaxs</string>
+    <string name="memory_kind_preference">afzallik</string>
+    <string name="memory_kind_routine">odat</string>
+    <string name="memory_kind_instruction">ko\'rsatma</string>
+    <string name="memory_kind_fact">fakt</string>
+</resources>

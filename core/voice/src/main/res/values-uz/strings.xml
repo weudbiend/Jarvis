@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_listening_channel">Uyg\'otuvchi so\'z</string>
+    <string name="jarvis_listening_title">JARVIS uyg\'otuvchi so\'zni kutmoqda</string>
+    <string name="jarvis_listening_text">Uyg\'otuvchi so\'z qurilmaning o\'zida aniqlanadi. Buyruq aytmaguningizcha hech narsa yuborilmaydi.</string>
+    <string name="jarvis_listening_stop">To\'xtatish</string>
+
+    <string name="assistant_ack_done">Bajarildi.</string>
+    <string name="assistant_ack_back">Orqaga.</string>
+    <string name="assistant_ack_home">Bosh ekran.</string>
+    <string name="assistant_cancelled">Bekor qilindi.</string>
+    <string name="assistant_confirm_action">%1$s. Bajaraymi?</string>
+    <string name="assistant_confirmation_unclear">Aniq javob kerak: ha yoki yo\'q. %1$s. Bajaraymi?</string>
+    <string name="assistant_offline_limited">Aloqa yo\'q, shuning uchun faqat oddiy qurilma amallarini bajara olaman.</string>
+    <string name="assistant_backend_unreachable">Serverga ulana olmadim.</string>
+    <string name="assistant_retries_exhausted">Bir necha marta urinib ko\'rdim, lekin bo\'lmadi.</string>
+    <string name="assistant_step_limit">%1$s qadamdan so\'ng to\'xtadim, vazifa tugamadi.</string>
+    <string name="assistant_time_budget">Bu juda uzoq davom etdi, shuning uchun to\'xtadim.</string>
+    <string name="assistant_missing_permission">Menda «%1$s» ruxsati yo\'q. Uni Ruxsatlar markazida yoqishingiz mumkin.</string>
+    <string name="assistant_accessibility_unavailable">Maxsus imkoniyatlar o\'chiq. JARVIS\'ni «Sozlamalar → Maxsus imkoniyatlar» bo\'limida yoqing.</string>
+    <string name="assistant_element_not_found">Buni ekranda topa olmadim.</string>
+    <string name="assistant_app_not_found">%1$s</string>
+    <string name="assistant_ambiguous_target">%1$s Qaysi birini nazarda tutdingiz?</string>
+    <string name="assistant_network_unavailable">Hozir internet aloqasi yo\'q.</string>
+    <string name="assistant_tool_failed">Bajara olmadim: %1$s</string>
+</resources>

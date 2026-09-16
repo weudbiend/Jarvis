@@ -26,6 +26,8 @@ data class MemoryEntity(
     val updatedAt: Long,
     val approved: Boolean,
     val localOnly: Boolean,
+    /** Set once the entry has been mirrored to the account, when sync is on. */
+    val remoteId: String? = null,
 )
 
 @Entity(tableName = "conversation_message")
@@ -54,6 +56,12 @@ interface MemoryDao {
 
     @Query("DELETE FROM memory")
     suspend fun deleteAll()
+
+    @Query("SELECT * FROM memory WHERE remoteId IS NULL AND localOnly = 0")
+    suspend fun notYetSynced(): List<MemoryEntity>
+
+    @Query("UPDATE memory SET remoteId = :remoteId WHERE id = :id")
+    suspend fun markSynced(id: String, remoteId: String)
 }
 
 @Dao

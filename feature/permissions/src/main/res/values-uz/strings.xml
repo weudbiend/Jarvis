@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_center_intro">JARVIS faqat siz ruxsat bergan narsadan foydalanadi. Hech narsa o\'z-o\'zidan taxmin qilinmaydi.</string>
+    <string name="permission_state_granted">Ruxsat berilgan</string>
+    <string name="permission_state_denied">Ruxsat berilmagan</string>
+    <string name="permission_state_blocked">Bloklangan — sozlamalardan yoqing</string>
+    <string name="permission_state_unsupported">Bu qurilmada mavjud emas</string>
+    <string name="permission_action_allow">Ruxsat berish</string>
+    <string name="permission_action_settings">Sozlamalarni ochish</string>
+
+    <string name="capability_microphone">Mikrofon</string>
+    <string name="capability_contacts">Kontaktlar</string>
+    <string name="capability_phone">Telefon</string>
+    <string name="capability_sms">SMS</string>
+    <string name="capability_notifications">Bildirishnomalar</string>
+    <string name="capability_accessibility">Maxsus imkoniyatlar</string>
+    <string name="capability_voice_assistant">Ovozli yordamchi</string>
+    <string name="capability_location">Joylashuv</string>
+    <string name="capability_calendar">Kalendar</string>
+    <string name="capability_screen_capture">Ekran tasviri</string>
+    <string name="capability_network">Tarmoq</string>
+
+    <string name="rationale_microphone">Uyg\'otuvchi so\'z va ovozli buyruqlarni eshitish uchun kerak.</string>
+    <string name="rationale_contacts">«Azizga qo\'ng\'iroq qil» degan gapni haqiqiy kontaktga bog\'laydi.</string>
+    <string name="rationale_phone">Siz so\'ragan qo\'ng\'iroqni amalga oshiradi.</string>
+    <string name="rationale_sms">Siz tasdiqlaganingizdan keyin SMS yuboradi.</string>
+    <string name="rationale_notifications">Kim yozganini aytish va bildirishnomalarni qisqacha bayon qilish uchun.</string>
+    <string name="rationale_accessibility">JARVIS\'ning asosi: ekranni o\'qish, bosish, matn kiritish va aylantirish.</string>
+    <string name="rationale_voice_assistant">JARVIS\'ni tizim yordamchisi kabi chaqirish imkonini beradi.</string>
+    <string name="rationale_location">Faqat joylashuvga bog\'liq so\'rovlarda ishlatiladi.</string>
+    <string name="rationale_calendar">Jadvalni o\'qish va so\'ralgan tadbirlarni yaratish uchun.</string>
+    <string name="rationale_screen_capture">Notanish ekranni tushunish uchun surat kerak bo\'lganda ishlatiladi.</string>
+    <string name="rationale_network">Qurilma o\'zi bajara olmaydigan vazifalar uchun JARVIS serveriga ulanish.</string>
+
+    <string name="enable_microphone">JARVIS so\'raganda mikrofonga ruxsat bering yoki «Sozlamalar → Ilovalar → JARVIS → Ruxsatlar» bo\'limidan yoqing.</string>
+    <string name="enable_contacts">Sozlamalar → Ilovalar → JARVIS → Ruxsatlar → Kontaktlar.</string>
+    <string name="enable_phone">Sozlamalar → Ilovalar → JARVIS → Ruxsatlar → Telefon.</string>
+    <string name="enable_sms">Sozlamalar → Ilovalar → JARVIS → Ruxsatlar → SMS.</string>
+    <string name="enable_notifications">Sozlamalar → Bildirishnomalar → Ilova bildirishnomalari → JARVIS → ruxsat berish.</string>
+    <string name="enable_accessibility">Sozlamalar → Maxsus imkoniyatlar → O\'rnatilgan ilovalar → JARVIS → yoqish.</string>
+    <string name="enable_voice_assistant">Sozlamalar → Ilovalar → Standart ilovalar → Raqamli yordamchi → JARVIS.</string>
+    <string name="enable_location">Sozlamalar → Ilovalar → JARVIS → Ruxsatlar → Joylashuv.</string>
+    <string name="enable_calendar">Sozlamalar → Ilovalar → JARVIS → Ruxsatlar → Kalendar.</string>
+    <string name="enable_screen_capture">Maxsus imkoniyatlar bilan birga yoqiladi, alohida sozlama yo\'q.</string>
+    <string name="enable_network">O\'rnatishda beriladi.</string>
+</resources>

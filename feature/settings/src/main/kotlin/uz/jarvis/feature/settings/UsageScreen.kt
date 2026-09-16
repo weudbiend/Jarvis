@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import uz.jarvis.core.ui.components.SectionCard
 import uz.jarvis.domain.usage.UsageSummary
@@ -28,28 +29,34 @@ fun UsageScreen(
     Column(modifier.fillMaxSize().padding(vertical = 12.dp)) {
         if (summary == null) {
             Text(
-                text = error ?: "Loading usage…",
+                text = error ?: stringResource(R.string.usage_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(16.dp),
                 color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             SectionCard(
-                title = "This period",
+                title = stringResource(R.string.usage_period),
                 subtitle = "${formatter.format(Date(summary.periodStartEpochMillis))} – " +
                     formatter.format(Date(summary.periodEndEpochMillis)),
             ) {
-                Text("Requests: ${summary.requestCount}")
-                Text("Input tokens: ${summary.inputTokens}")
-                Text("Output tokens: ${summary.outputTokens}")
-                Text("Estimated cost: $${"%.4f".format(summary.estimatedCostUsd)}")
+                Text(stringResource(R.string.usage_requests, summary.requestCount))
+                Text(stringResource(R.string.usage_input_tokens, summary.inputTokens))
+                Text(stringResource(R.string.usage_output_tokens, summary.outputTokens))
+                Text(stringResource(R.string.usage_cost, "%.4f".format(summary.estimatedCostUsd)))
                 summary.quotaRemaining?.let { remaining ->
-                    Text("Remaining requests: $remaining of ${summary.quotaRequests ?: "-"}")
+                    Text(
+                        stringResource(
+                            R.string.usage_quota,
+                            remaining,
+                            summary.quotaRequests?.toString() ?: "—",
+                        ),
+                    )
                 }
             }
         }
         TextButton(onClick = onRefresh, modifier = Modifier.padding(horizontal = 16.dp)) {
-            Text("Refresh")
+            Text(stringResource(R.string.usage_refresh))
         }
     }
 }

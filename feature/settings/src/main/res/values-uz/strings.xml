@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_wake_word_title">Uyg\'otuvchi so\'z</string>
+    <string name="voice_wake_word_subtitle">Bulutda emas, qurilmaning o\'zida aniqlanadi.</string>
+    <string name="voice_wake_word_label">Ibora</string>
+    <string name="voice_wake_word_toggle">Uyg\'otuvchi so\'zni eshitish</string>
+    <string name="voice_wake_word_toggle_detail">Mikrofon ochiq bo\'lganda bildirishnoma ko\'rinadi.</string>
+    <string name="voice_speech_title">Nutq</string>
+    <string name="voice_speed">Tezlik %1$s×</string>
+    <string name="voice_pitch">Ton %1$s</string>
+    <string name="voice_interrupt">Men gapira boshlaganimda jim bo\'lsin</string>
+    <string name="voice_default_voice">Tizim ovozi</string>
+    <string name="voice_system_default">Tizim bo\'yicha</string>
+    <string name="voice_language_title">Til</string>
+    <string name="voice_autonomy_title">Mustaqillik</string>
+    <string name="voice_autonomy_subtitle">JARVIS harakatdan oldin qanchalik tez-tez so\'raydi.</string>
+    <string name="voice_confirm_critical">Faqat qaytarib bo\'lmaydigan amallar</string>
+    <string name="voice_confirm_elevated">Xabar, qo\'ng\'iroq va undan muhimi (tavsiya etiladi)</string>
+    <string name="voice_confirm_everything">Har doim so\'rash</string>
+    <string name="voice_autonomous_toggle">Ko\'p bosqichli vazifalarni o\'zi bajarsin</string>
+    <string name="voice_autonomous_detail">Zararsiz oraliq qadamlar so\'ramasdan bajariladi.</string>
+    <string name="voice_answers_title">Javoblar</string>
+    <string name="verbosity_brief">Qisqa</string>
+    <string name="verbosity_normal">Oddiy</string>
+    <string name="verbosity_detailed">Batafsil</string>
+
+    <string name="privacy_cloud_title">Qurilmadan nima chiqadi</string>
+    <string name="privacy_cloud_body">JARVIS so\'rov uchun zarur bo\'lgan eng kichik ma\'lumotni yuboradi — butun ekranni ham, bildirishnomalar tarixini ham emas.</string>
+    <string name="privacy_minimise">Bulutga yuboriladigan ma\'lumotni kamaytirish</string>
+    <string name="privacy_notifications">So\'nggi bildirishnomalarni xotirada saqlash</string>
+    <string name="privacy_notifications_detail">«Kim yozdi?» degan savolga javob berish uchun kerak. Diskka yozilmaydi.</string>
+    <string name="privacy_sync_memory">Xotirani hisob qaydnomasi bilan sinxronlash</string>
+    <string name="privacy_sync_memory_detail">Standart holda o\'chiq: xotira shu telefonda qoladi.</string>
+    <string name="privacy_diagnostics">Beta-versiya uchun diagnostika yig\'ish</string>
+    <string name="privacy_data_title">Sizning ma\'lumotlaringiz</string>
+    <string name="privacy_data_subtitle">Ular sizniki: istalgan vaqtda o\'chirishingiz mumkin.</string>
+    <string name="privacy_clear_conversations">Suhbatlar tarixini tozalash</string>
+    <string name="privacy_forget_memory">JARVIS eslab qolgan hamma narsani o\'chirish</string>
+    <string name="privacy_delete_account">Hisobimni o\'chirish</string>
+
+    <string name="capabilities_summary">%2$d imkoniyatdan %1$d tasi ishlashga tayyor.</string>
+    <string name="capabilities_ready">Tayyor</string>
+    <string name="capabilities_blocked">Mavjud emas</string>
+    <string name="capabilities_needs">kerak: %1$s</string>
+    <string name="capabilities_always_confirmed">doim tasdiq so\'raladi</string>
+    <string name="capabilities_confirmed_by_default">odatda tasdiq so\'raladi</string>
+    <string name="capabilities_needs_internet">internet kerak</string>
+
+    <string name="usage_period">Joriy davr</string>
+    <string name="usage_loading">Statistika yuklanmoqda…</string>
+    <string name="usage_requests">So\'rovlar: %1$d</string>
+    <string name="usage_input_tokens">Kiruvchi tokenlar: %1$d</string>
+    <string name="usage_output_tokens">Chiquvchi tokenlar: %1$d</string>
+    <string name="usage_cost">Taxminiy narx: $%1$s</string>
+    <string name="usage_quota">Qolgan so\'rovlar: %2$s dan %1$d</string>
+    <string name="usage_refresh">Yangilash</string>
+
+    <string name="account_signed_in">Tizimga kirgansiz</string>
+    <string name="account_plan">Tarif: %1$s</string>
+    <string name="account_beta">Beta-versiya — sinab ko\'rganingiz uchun rahmat.</string>
+    <string name="account_sign_out">Chiqish</string>
+    <string name="account_sign_in">Kirish</string>
+    <string name="account_sign_in_subtitle">Hisob JARVIS\'ga o\'z AI serveriga ulanish imkonini beradi. Ilovada hech qanday AI kaliti saqlanmaydi.</string>
+    <string name="account_email">Elektron pochta</string>
+    <string name="account_password">Parol</string>
+    <string name="account_create">Hisob yaratish</string>
+
+    <string name="diagnostics_intro">So\'nggi bajarilgan vositalar. Argumentlar yozishdan oldin tozalanadi.</string>
+    <string name="diagnostics_export">Diagnostikani yuborish</string>
+    <string name="diagnostics_traces">So\'nggi agent ishlari</string>
+    <string name="diagnostics_ok">muvaffaqiyatli</string>
+    <string name="diagnostics_ok_unverified">muvaffaqiyatli (tasdiqlanmagan)</string>
+    <string name="diagnostics_awaiting_confirmation">tasdiq kutilmoqda</string>
+</resources>

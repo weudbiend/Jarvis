@@ -22,18 +22,20 @@ class ConfirmationPolicy(private val level: () -> ConfirmationLevel) {
         }
     }
 
-    /** The exact sentence the user is asked. Must name what will happen. */
-    fun prompt(spec: ToolSpec, arguments: Map<String, Any?>): String {
+    /**
+     * Describes what is about to happen, naming the action and its arguments.
+     *
+     * It deliberately stops short of asking the question: the voice and UI layers
+     * wrap this in a localised "…. Confirm?" template, so the engine holds no
+     * English prose (§42).
+     */
+    fun describe(spec: ToolSpec, arguments: Map<String, Any?>): String {
         val details = spec.parameters
             .mapNotNull { parameter ->
                 arguments[parameter.name]?.let { value -> "${parameter.name}: $value" }
             }
             .joinToString(", ")
-        return if (details.isBlank()) {
-            "${spec.description}. Confirm?"
-        } else {
-            "${spec.description} ($details). Confirm?"
-        }
+        return if (details.isBlank()) spec.description else "${spec.description} ($details)"
     }
 }
 
@@ -44,6 +46,13 @@ class ConfirmationPolicy(private val level: () -> ConfirmationLevel) {
  * anything that is not a recognised affirmative counts as "not confirmed".
  */
 object ConfirmationParser {
+
+    /**
+     * What a UI button sends instead of a spoken word, so a tap never depends on
+     * which language the parser happens to recognise.
+     */
+    const val CANONICAL_YES = "yes"
+    const val CANONICAL_NO = "no"
 
     private val affirmative = setOf(
         // English

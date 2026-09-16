@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_center_intro">JARVIS использует только то, что вы разрешили. Ничего не предполагается заранее.</string>
+    <string name="permission_state_granted">Разрешено</string>
+    <string name="permission_state_denied">Не разрешено</string>
+    <string name="permission_state_blocked">Заблокировано — включите в настройках</string>
+    <string name="permission_state_unsupported">Недоступно на этом устройстве</string>
+    <string name="permission_action_allow">Разрешить</string>
+    <string name="permission_action_settings">Открыть настройки</string>
+
+    <string name="capability_microphone">Микрофон</string>
+    <string name="capability_contacts">Контакты</string>
+    <string name="capability_phone">Телефон</string>
+    <string name="capability_sms">SMS</string>
+    <string name="capability_notifications">Уведомления</string>
+    <string name="capability_accessibility">Специальные возможности</string>
+    <string name="capability_voice_assistant">Голосовой ассистент</string>
+    <string name="capability_location">Геопозиция</string>
+    <string name="capability_calendar">Календарь</string>
+    <string name="capability_screen_capture">Снимок экрана</string>
+    <string name="capability_network">Сеть</string>
+
+    <string name="rationale_microphone">Нужен, чтобы слышать ключевое слово и голосовые команды.</string>
+    <string name="rationale_contacts">Позволяет превратить «позвони Азизу» в настоящий контакт.</string>
+    <string name="rationale_phone">Позволяет совершить звонок, о котором вы попросили.</string>
+    <string name="rationale_sms">Позволяет отправить SMS после вашего подтверждения.</string>
+    <string name="rationale_notifications">Позволяет рассказать, кто вам написал, и кратко изложить уведомления.</string>
+    <string name="rationale_accessibility">Основа JARVIS: чтение экрана и нажатия, ввод текста и прокрутка вместо вас.</string>
+    <string name="rationale_voice_assistant">Позволяет вызывать JARVIS так же, как системного ассистента.</string>
+    <string name="rationale_location">Используется, только когда запрос зависит от вашего местоположения.</string>
+    <string name="rationale_calendar">Позволяет читать расписание и создавать события по вашей просьбе.</string>
+    <string name="rationale_screen_capture">Используется, когда для понимания незнакомого экрана нужен снимок.</string>
+    <string name="rationale_network">Нужна для связи с сервером JARVIS в задачах, которые устройство не решает само.</string>
+
+    <string name="enable_microphone">Разрешите доступ к микрофону, когда JARVIS попросит, или включите его в «Настройки → Приложения → JARVIS → Разрешения».</string>
+    <string name="enable_contacts">Настройки → Приложения → JARVIS → Разрешения → Контакты.</string>
+    <string name="enable_phone">Настройки → Приложения → JARVIS → Разрешения → Телефон.</string>
+    <string name="enable_sms">Настройки → Приложения → JARVIS → Разрешения → SMS.</string>
+    <string name="enable_notifications">Настройки → Уведомления → Уведомления приложений → JARVIS → Разрешить доступ к уведомлениям.</string>
+    <string name="enable_accessibility">Настройки → Специальные возможности → Установленные приложения → JARVIS → включить.</string>
+    <string name="enable_voice_assistant">Настройки → Приложения → Приложения по умолчанию → Цифровой помощник → JARVIS.</string>
+    <string name="enable_location">Настройки → Приложения → JARVIS → Разрешения → Геопозиция.</string>
+    <string name="enable_calendar">Настройки → Приложения → JARVIS → Разрешения → Календарь.</string>
+    <string name="enable_screen_capture">Включается вместе со специальными возможностями, отдельной настройки нет.</string>
+    <string name="enable_network">Выдаётся при установке.</string>
+</resources>

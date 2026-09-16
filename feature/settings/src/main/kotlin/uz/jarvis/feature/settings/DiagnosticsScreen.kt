@@ -12,31 +12,54 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import uz.jarvis.domain.tool.ToolExecutionRecord
 import uz.jarvis.domain.tool.ToolResult
 
 /**
- * Debug / diagnostics for beta builds (README §37 screen 10, §40).
+ * Debug / diagnostics for beta builds (README §37, master instruction §39, §57).
  *
- * Shows what JARVIS actually did — tool by tool — and can export a report that
- * contains no secrets.
+ * Two views of the same run: the per-execution agent trace
+ * (request → plan → tool → observation → verification → response) and the raw
+ * tool log. Both are redacted before they are stored.
  */
 @Composable
 fun DiagnosticsScreen(
     executions: List<ToolExecutionRecord>,
+    traces: List<String>,
     onExport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
         Text(
-            text = "Recent tool executions. Arguments are redacted before they are recorded.",
+            text = stringResource(R.string.diagnostics_intro),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(16.dp),
         )
 
         LazyColumn(Modifier.weight(1f)) {
+            if (traces.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.diagnostics_traces),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                items(traces) { trace ->
+                    Text(
+                        text = trace,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .horizontalScroll(rememberScrollState()),
+                    )
+                }
+            }
+
             items(executions, key = { it.callId + it.startedAtEpochMillis }) { record ->
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(
@@ -48,23 +71,39 @@ fun DiagnosticsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                     )
-                    val (label, color) = when (val result = record.result) {
-                        is ToolResult.Success ->
-                            (if (result.verified) "ok" else "ok (unverified)") to MaterialTheme.colorScheme.primary
+                    when (val result = record.result) {
+                        is ToolResult.Success -> Text(
+                            text = stringResource(
+                                if (result.verified) {
+                                    R.string.diagnostics_ok
+                                } else {
+                                    R.string.diagnostics_ok_unverified
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
 
-                        is ToolResult.Failure ->
-                            "${result.code.name.lowercase()}: ${result.message}" to MaterialTheme.colorScheme.error
+                        is ToolResult.Failure -> Text(
+                            // Technical detail belongs here, not in the assistant's
+                            // spoken answer (master instruction §60).
+                            text = "${result.code.name.lowercase()}: ${result.message}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
 
-                        is ToolResult.NeedsConfirmation ->
-                            "waiting for confirmation" to MaterialTheme.colorScheme.tertiary
+                        is ToolResult.NeedsConfirmation -> Text(
+                            text = stringResource(R.string.diagnostics_awaiting_confirmation),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
                     }
-                    Text(label, style = MaterialTheme.typography.bodyMedium, color = color)
                 }
             }
         }
 
         TextButton(onClick = onExport, modifier = Modifier.padding(16.dp)) {
-            Text("Export diagnostics")
+            Text(stringResource(R.string.diagnostics_export))
         }
     }
 }

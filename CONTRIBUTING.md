@@ -1,10 +1,17 @@
 # Contributing to JARVIS
 
-## Read the README first
+## Read both contracts first
 
-The README is the product specification and the architectural contract
-(README §1). Read it fully before changing anything, including when the change
-looks small.
+Two documents govern this repository, and both are meant to be read in full
+before any change, however small:
+
+1. **`README`** — the product specification: what JARVIS is and what it must do.
+2. **`docs/MASTER_INSTRUCTION.md`** — the engineering contract: how the work is
+   done, and how it must be reported.
+
+Then read `docs/FEATURE_STATUS.md` to see what is actually implemented, what is
+merely written, and what has never run on a device. Do not assume something
+works because the code exists.
 
 ## The rules that are not negotiable
 
@@ -16,6 +23,11 @@ looks small.
   (README §30).
 * Never claim an action succeeded without verifying it (README §29, §54).
 * Sensitive actions keep their confirmation (README §23).
+* User-facing text belongs in string resources, translated into Uzbek, Russian
+  and English — never as Kotlin literals (master instruction §42).
+* Never mark a feature complete that has not been run. Use the vocabulary in
+  `docs/FEATURE_STATUS.md`, and say "implemented but untested" when that is the
+  truth (master instruction §81).
 
 ## Adding a tool
 
@@ -37,7 +49,8 @@ cd backend && make lint test
 
 Then check the README §60 "definition of done" list: permissions handled, error
 states handled, lifecycle handled, security considered, docs updated, and the
-feature actually tried on a real device.
+feature actually tried on a real device — and update `docs/FEATURE_STATUS.md`
+and `CHANGELOG.md` to match what you really did (master instruction §51, §52).
 
 ## Style
 

@@ -55,6 +55,10 @@ class AssistantViewModel(
 
     fun onSend(text: String) = voiceSession.submitText(text)
 
+    fun onConfirm() = voiceSession.confirmPending()
+
+    fun onDecline() = voiceSession.declinePending()
+
     fun onCancel() = voiceSession.cancelCurrentTurn()
 
     fun onClearConversation() {

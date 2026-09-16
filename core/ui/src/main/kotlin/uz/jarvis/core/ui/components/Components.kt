@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 /**
@@ -75,11 +76,13 @@ fun JarvisOrb(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = when {
-                listening -> "LISTENING"
-                busy -> "WORKING"
-                else -> "TAP OR SAY JARVIS"
-            },
+            text = stringResource(
+                when {
+                    listening -> uz.jarvis.core.ui.R.string.orb_listening
+                    busy -> uz.jarvis.core.ui.R.string.orb_working
+                    else -> uz.jarvis.core.ui.R.string.orb_idle
+                },
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = colors.onPrimary,
         )

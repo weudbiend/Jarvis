@@ -16,7 +16,9 @@ import uz.jarvis.domain.assistant.AgentOutcome
 import uz.jarvis.domain.assistant.AgentStopReason
 import uz.jarvis.domain.assistant.AgentTurnRequest
 import uz.jarvis.domain.assistant.AssistantGateway
+import uz.jarvis.domain.assistant.AssistantMessage
 import uz.jarvis.domain.assistant.AssistantRequest
+import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.assistant.PendingConfirmation
 import uz.jarvis.domain.assistant.ToolOutcomeMessage
 import uz.jarvis.domain.settings.AssistantSettings
@@ -28,15 +30,18 @@ import uz.jarvis.domain.tool.VerificationPolicy
 import uz.jarvis.domain.ui.UiObserver
 
 /**
- * The plan -> act -> observe -> verify loop (README §21, §54).
+ * The plan → act → observe → verify loop (master instruction §11, §12, §28).
  *
  * Responsibilities kept here on purpose:
  *  - try the local interpreter first, so simple commands never hit the network;
  *  - ask the gateway what to do next, with a compact context;
  *  - run tool calls through [ToolExecutor], never directly;
  *  - re-observe the screen after actions that claim to change it;
- *  - stop on confirmation, on repeated failure, or at the step limit;
- *  - report what actually happened, including failure (README §29).
+ *  - stop on confirmation, on repeated failure, at the step limit, or when the
+ *    overall time budget runs out — an agent must not loop forever (§28);
+ *  - record a redacted trace of everything it did (§57);
+ *  - report what actually happened, including failure, without prose: replies
+ *    are [AssistantMessage]s the Android layer localises (§42).
  */
 class AgentLoop(
     private val gateway: AssistantGateway,
@@ -49,20 +54,28 @@ class AgentLoop(
     private val contextBuilder: AgentContextBuilder,
     private val connectivity: Connectivity,
     private val settingsProvider: suspend () -> AssistantSettings,
+    private val traceRecorder: AgentTraceRecorder = AgentTraceRecorder(),
     private val logger: Logger = NoOpLogger,
     private val clock: Clock = Clock.SYSTEM,
     private val maxSteps: Int = DEFAULT_MAX_STEPS,
+    private val budgetMillis: Long = DEFAULT_BUDGET_MILLIS,
 ) {
 
     /**
      * Runs one user turn.
      *
-     * @param pending a confirmation this turn may be answering (README §23).
+     * @param pending a confirmation this turn may be answering (§29).
      */
     fun handle(
         request: AssistantRequest,
         pending: PendingConfirmation? = null,
     ): Flow<AgentEvent> = flow {
+        val startedAt = clock.nowEpochMillis()
+        val deadline = startedAt + budgetMillis
+        val trace = AgentTrace(request.conversationId + "-" + startedAt, startedAt)
+        traceRecorder.add(trace)
+        trace.record(AgentTrace.Stage.REQUEST, request.text, startedAt)
+
         val settings = settingsProvider()
         val executions = mutableListOf<ToolExecutionRecord>()
         var confirmedOutcome: ToolOutcomeMessage? = null
@@ -70,16 +83,29 @@ class AgentLoop(
         if (pending != null) {
             when (ConfirmationParser.parse(request.text)) {
                 ConfirmationAnswer.DECLINED -> {
-                    emit(finish(AgentOutcome("Cancelled.", AgentStopReason.COMPLETED, executions)))
+                    trace.record(AgentTrace.Stage.CONFIRM, "declined", clock.nowEpochMillis())
+                    emit(
+                        finish(
+                            AgentOutcome(
+                                reply = AssistantMessage.local(LocalMessageId.CANCELLED),
+                                stopReason = AgentStopReason.COMPLETED,
+                                executions = executions,
+                            ),
+                        ),
+                    )
                     return@flow
                 }
 
                 ConfirmationAnswer.UNCLEAR -> {
-                    // Never treat an unrelated answer as consent (README §23).
+                    // Silence and unrelated speech are never consent (§29).
+                    trace.record(AgentTrace.Stage.CONFIRM, "unclear answer", clock.nowEpochMillis())
                     emit(
                         finish(
                             AgentOutcome(
-                                reply = "I still need a clear yes or no. ${pending.prompt}",
+                                reply = AssistantMessage.local(
+                                    LocalMessageId.CONFIRMATION_UNCLEAR,
+                                    pending.action,
+                                ),
                                 stopReason = AgentStopReason.NEEDS_CONFIRMATION,
                                 executions = executions,
                                 pendingConfirmation = pending,
@@ -90,15 +116,18 @@ class AgentLoop(
                 }
 
                 ConfirmationAnswer.CONFIRMED -> {
+                    trace.record(AgentTrace.Stage.CONFIRM, "confirmed ${pending.call.name}", clock.nowEpochMillis())
                     emit(AgentEvent.ToolStarted(pending.call.name))
                     val record = runTool(pending.call, confirmed = true, executions)
+                    trace.recordTool(record, clock.nowEpochMillis())
                     emit(AgentEvent.ToolFinished(record))
+
                     when (val result = record.result) {
                         is ToolResult.Failure -> {
                             emit(
                                 finish(
                                     AgentOutcome(
-                                        reply = failureReply(result),
+                                        reply = failureMessage(result),
                                         stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                                         executions = executions,
                                     ),
@@ -125,7 +154,10 @@ class AgentLoop(
                             emit(
                                 finish(
                                     AgentOutcome(
-                                        reply = result.prompt,
+                                        reply = AssistantMessage.local(
+                                            LocalMessageId.CONFIRM_ACTION,
+                                            result.action,
+                                        ),
                                         stopReason = AgentStopReason.NEEDS_CONFIRMATION,
                                         executions = executions,
                                         pendingConfirmation = pending,
@@ -139,14 +171,17 @@ class AgentLoop(
             }
         }
 
-        // 1. Local fast path — no network, no tokens (README §34).
+        // 1. Local fast path — no network, no tokens (§56). It goes through the
+        //    Tool Engine like everything else.
         if (pending == null) {
             val local = localInterpreter.interpret(request.text)
             if (local != null && registry[local.call.name] != null) {
+                trace.record(AgentTrace.Stage.LOCAL, local.call.name, clock.nowEpochMillis())
                 emit(AgentEvent.ToolStarted(local.call.name))
                 val record = runTool(local.call, confirmed = false, executions)
+                trace.recordTool(record, clock.nowEpochMillis())
                 emit(AgentEvent.ToolFinished(record))
-                val handled = handleLocalResult(record, local.acknowledgement, executions)
+                val handled = handleLocalResult(record, local, executions)
                 if (handled != null) {
                     emit(finish(handled))
                     return@flow
@@ -156,10 +191,11 @@ class AgentLoop(
         }
 
         if (!connectivity.isOnline()) {
+            trace.record(AgentTrace.Stage.FAILURE, "offline", clock.nowEpochMillis())
             emit(
                 finish(
                     AgentOutcome(
-                        reply = "I'm offline right now, so I can only do basic device actions.",
+                        reply = AssistantMessage.local(LocalMessageId.OFFLINE_LIMITED),
                         stopReason = AgentStopReason.OFFLINE,
                         executions = executions,
                     ),
@@ -177,7 +213,21 @@ class AgentLoop(
         var consecutiveFailures = 0
 
         for (step in 0 until maxSteps) {
-            emit(AgentEvent.Thinking(if (step == 0) "Understanding the request" else "Deciding the next step"))
+            if (clock.nowEpochMillis() >= deadline) {
+                trace.record(AgentTrace.Stage.FAILURE, "time budget exhausted", clock.nowEpochMillis())
+                emit(
+                    finish(
+                        AgentOutcome(
+                            reply = AssistantMessage.local(LocalMessageId.TIME_BUDGET_REACHED),
+                            stopReason = AgentStopReason.BUDGET_EXHAUSTED,
+                            executions = executions,
+                        ),
+                    ),
+                )
+                return@flow
+            }
+
+            emit(AgentEvent.Thinking(if (step == 0) "understanding" else "planning next step"))
 
             val granted = capabilityGate.grantedCapabilities()
             val turn = AgentTurnRequest(
@@ -200,10 +250,11 @@ class AgentLoop(
 
             val decision = gateway.decide(turn).getOrElse { error ->
                 logger.warn(TAG, "Gateway failed", error)
+                trace.record(AgentTrace.Stage.FAILURE, "gateway: ${error.javaClass.simpleName}", clock.nowEpochMillis())
                 emit(
                     finish(
                         AgentOutcome(
-                            reply = "I couldn't reach my backend just now.",
+                            reply = AssistantMessage.local(LocalMessageId.BACKEND_UNREACHABLE),
                             stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                             executions = executions,
                         ),
@@ -214,17 +265,25 @@ class AgentLoop(
 
             when (decision) {
                 is AgentDecision.Respond -> {
-                    emit(AgentEvent.Speaking(decision.text))
-                    emit(finish(AgentOutcome(decision.text, AgentStopReason.COMPLETED, executions)))
+                    trace.record(AgentTrace.Stage.RESPONSE, decision.text, clock.nowEpochMillis())
+                    val message = AssistantMessage.Model(decision.text)
+                    emit(AgentEvent.Speaking(message))
+                    emit(
+                        finish(
+                            AgentOutcome(message, AgentStopReason.COMPLETED, executions),
+                        ),
+                    )
                     return@flow
                 }
 
                 is AgentDecision.AskUser -> {
-                    emit(AgentEvent.Speaking(decision.question))
+                    trace.record(AgentTrace.Stage.RESPONSE, "question: ${decision.question}", clock.nowEpochMillis())
+                    val message = AssistantMessage.Model(decision.question)
+                    emit(AgentEvent.Speaking(message))
                     emit(
                         finish(
                             AgentOutcome(
-                                reply = decision.question,
+                                reply = message,
                                 stopReason = AgentStopReason.NEEDS_USER_INPUT,
                                 executions = executions,
                             ),
@@ -234,10 +293,11 @@ class AgentLoop(
                 }
 
                 is AgentDecision.Failed -> {
+                    trace.record(AgentTrace.Stage.FAILURE, decision.reason, clock.nowEpochMillis())
                     emit(
                         finish(
                             AgentOutcome(
-                                reply = decision.reason,
+                                reply = AssistantMessage.Model(decision.reason),
                                 stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                                 executions = executions,
                             ),
@@ -247,24 +307,34 @@ class AgentLoop(
                 }
 
                 is AgentDecision.CallTools -> {
+                    trace.record(
+                        stage = AgentTrace.Stage.PLAN,
+                        detail = decision.calls.joinToString { it.name },
+                        nowEpochMillis = clock.nowEpochMillis(),
+                    )
                     val outcomes = mutableListOf<ToolOutcomeMessage>()
                     var needsScreenRefresh = false
 
                     for (call in decision.calls) {
                         emit(AgentEvent.ToolStarted(call.name))
                         val record = runTool(call, confirmed = false, executions)
+                        trace.recordTool(record, clock.nowEpochMillis())
                         emit(AgentEvent.ToolFinished(record))
 
                         when (val result = record.result) {
                             is ToolResult.NeedsConfirmation -> {
+                                trace.record(AgentTrace.Stage.CONFIRM, "asking: ${result.action}", clock.nowEpochMillis())
                                 emit(
                                     finish(
                                         AgentOutcome(
-                                            reply = result.prompt,
+                                            reply = AssistantMessage.local(
+                                                LocalMessageId.CONFIRM_ACTION,
+                                                result.action,
+                                            ),
                                             stopReason = AgentStopReason.NEEDS_CONFIRMATION,
                                             executions = executions,
                                             pendingConfirmation = PendingConfirmation(
-                                                prompt = result.prompt,
+                                                action = result.action,
                                                 call = call,
                                                 createdAtEpochMillis = clock.nowEpochMillis(),
                                             ),
@@ -287,7 +357,7 @@ class AgentLoop(
                                     emit(
                                         finish(
                                             AgentOutcome(
-                                                reply = failureReply(result),
+                                                reply = failureMessage(result),
                                                 stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                                                 executions = executions,
                                             ),
@@ -302,9 +372,15 @@ class AgentLoop(
                                 val spec = registry[call.name]?.spec
                                 val verified = if (spec?.verification == VerificationPolicy.OBSERVE_SCREEN) {
                                     needsScreenRefresh = true
-                                    // Let the UI settle, then let the model judge the new state.
+                                    // Let the UI settle, then let the model judge the new state (§12).
                                     uiObserver.awaitScreenChange(SCREEN_SETTLE_MILLIS)
-                                    uiObserver.isConnected && result.verified
+                                    val observed = uiObserver.isConnected && result.verified
+                                    trace.record(
+                                        stage = AgentTrace.Stage.VERIFY,
+                                        detail = "${call.name} verified=$observed",
+                                        nowEpochMillis = clock.nowEpochMillis(),
+                                    )
+                                    observed
                                 } else {
                                     result.verified
                                 }
@@ -321,10 +397,11 @@ class AgentLoop(
                     }
 
                     if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+                        trace.record(AgentTrace.Stage.FAILURE, "retries exhausted", clock.nowEpochMillis())
                         emit(
                             finish(
                                 AgentOutcome(
-                                    reply = "I tried a few times and couldn't get that to work.",
+                                    reply = AssistantMessage.local(LocalMessageId.RETRIES_EXHAUSTED),
                                     stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                                     executions = executions,
                                 ),
@@ -335,15 +412,23 @@ class AgentLoop(
 
                     toolResults = outcomes
                     userMessage = null
-                    screenContext = if (needsScreenRefresh) contextBuilder.screenContext(uiObserver) else screenContext
+                    if (needsScreenRefresh) {
+                        screenContext = contextBuilder.screenContext(uiObserver)
+                        trace.record(
+                            stage = AgentTrace.Stage.OBSERVE,
+                            detail = screenContext?.lineSequence()?.firstOrNull() ?: "screen unavailable",
+                            nowEpochMillis = clock.nowEpochMillis(),
+                        )
+                    }
                 }
             }
         }
 
+        trace.record(AgentTrace.Stage.FAILURE, "step limit", clock.nowEpochMillis())
         emit(
             finish(
                 AgentOutcome(
-                    reply = "I stopped after $maxSteps steps without finishing that.",
+                    reply = AssistantMessage.local(LocalMessageId.STEP_LIMIT_REACHED, maxSteps.toString()),
                     stopReason = AgentStopReason.STEP_LIMIT_REACHED,
                     executions = executions,
                 ),
@@ -363,13 +448,13 @@ class AgentLoop(
      */
     private fun handleLocalResult(
         record: ToolExecutionRecord,
-        acknowledgement: String?,
+        command: LocalCommand,
         executions: List<ToolExecutionRecord>,
     ): AgentOutcome? = when (val result = record.result) {
         is ToolResult.Success ->
             if (result.verified) {
                 AgentOutcome(
-                    reply = acknowledgement ?: result.summary,
+                    reply = AssistantMessage.local(command.acknowledgement),
                     stopReason = AgentStopReason.COMPLETED,
                     executions = executions.toList(),
                 )
@@ -378,19 +463,19 @@ class AgentLoop(
             }
 
         is ToolResult.NeedsConfirmation -> AgentOutcome(
-            reply = result.prompt,
+            reply = AssistantMessage.local(LocalMessageId.CONFIRM_ACTION, result.action),
             stopReason = AgentStopReason.NEEDS_CONFIRMATION,
             executions = executions.toList(),
             pendingConfirmation = PendingConfirmation(
-                prompt = result.prompt,
-                call = ToolCall(record.callId, record.toolName, executor.emptyArguments()),
+                action = result.action,
+                call = command.call,
                 createdAtEpochMillis = clock.nowEpochMillis(),
             ),
         )
 
         is ToolResult.Failure -> if (result.code == ToolErrorCode.MISSING_PERMISSION) {
             AgentOutcome(
-                reply = failureReply(result),
+                reply = failureMessage(result),
                 stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                 executions = executions.toList(),
             )
@@ -399,18 +484,20 @@ class AgentLoop(
         }
     }
 
-    private fun failureReply(failure: ToolResult.Failure): String = when (failure.code) {
-        ToolErrorCode.MISSING_PERMISSION ->
-            "${failure.message}. You can enable it in the Permission Center."
+    /** Maps a tool failure onto a sentence the Android layer can localise (§60). */
+    private fun failureMessage(failure: ToolResult.Failure): AssistantMessage = when (failure.code) {
+        ToolErrorCode.MISSING_PERMISSION -> AssistantMessage.local(
+            LocalMessageId.MISSING_PERMISSION,
+            failure.missingCapability?.lowercase()?.replace('_', ' ') ?: failure.message,
+        )
 
-        ToolErrorCode.APP_NOT_INSTALLED -> failure.message
-        ToolErrorCode.TARGET_NOT_FOUND -> "I couldn't find that on the screen."
-        ToolErrorCode.SERVICE_UNAVAILABLE ->
-            "${failure.message}. Accessibility service may be off."
-
-        ToolErrorCode.NETWORK_UNAVAILABLE -> "I have no network connection right now."
-        ToolErrorCode.CONFIRMATION_DECLINED -> "Cancelled."
-        else -> "I couldn't do that: ${failure.message}"
+        ToolErrorCode.SERVICE_UNAVAILABLE -> AssistantMessage.local(LocalMessageId.ACCESSIBILITY_UNAVAILABLE)
+        ToolErrorCode.APP_NOT_INSTALLED -> AssistantMessage.local(LocalMessageId.APP_NOT_FOUND, failure.message)
+        ToolErrorCode.TARGET_NOT_FOUND -> AssistantMessage.local(LocalMessageId.ELEMENT_NOT_FOUND)
+        ToolErrorCode.AMBIGUOUS_TARGET -> AssistantMessage.local(LocalMessageId.AMBIGUOUS_TARGET, failure.message)
+        ToolErrorCode.NETWORK_UNAVAILABLE -> AssistantMessage.local(LocalMessageId.NETWORK_UNAVAILABLE)
+        ToolErrorCode.CONFIRMATION_DECLINED -> AssistantMessage.local(LocalMessageId.CANCELLED)
+        else -> AssistantMessage.local(LocalMessageId.TOOL_FAILED, failure.message)
     }
 
     private fun finish(outcome: AgentOutcome) = AgentEvent.Finished(outcome)
@@ -418,6 +505,9 @@ class AgentLoop(
     companion object {
         private const val TAG = "AgentLoop"
         const val DEFAULT_MAX_STEPS = 8
+
+        /** One request may occupy the device for this long at most (§28). */
+        const val DEFAULT_BUDGET_MILLIS = 90_000L
         private const val MAX_CONSECUTIVE_FAILURES = 3
         private const val SCREEN_SETTLE_MILLIS = 1_200L
     }

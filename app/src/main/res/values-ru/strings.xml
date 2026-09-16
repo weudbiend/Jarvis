@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_conversation">Диалог</string>
+    <string name="nav_permissions">Центр разрешений</string>
+    <string name="nav_voice">Голос</string>
+    <string name="nav_memory">Память</string>
+    <string name="nav_capabilities">Возможности</string>
+    <string name="nav_usage">Использование</string>
+    <string name="nav_account">Аккаунт</string>
+    <string name="nav_privacy">Приватность</string>
+    <string name="nav_diagnostics">Диагностика</string>
+    <string name="nav_back">Назад</string>
+    <string name="nav_menu">Меню</string>
+    <string name="diagnostics_share_title">Отправить диагностику</string>
+    <string name="diagnostics_share_subject">Диагностика JARVIS</string>
+</resources>

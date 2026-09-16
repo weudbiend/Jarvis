@@ -9,11 +9,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import uz.jarvis.core.ai.AgentLoop
+import uz.jarvis.core.ai.InterruptionParser
+import uz.jarvis.core.tools.ConfirmationParser
 import uz.jarvis.core.audio.MicrophoneState
 import uz.jarvis.core.common.Logger
 import uz.jarvis.core.common.NoOpLogger
 import uz.jarvis.domain.assistant.AgentEvent
 import uz.jarvis.domain.assistant.AgentStopReason
+import uz.jarvis.domain.assistant.AssistantMessageRenderer
 import uz.jarvis.domain.assistant.AssistantRequest
 import uz.jarvis.domain.assistant.InputChannel
 import uz.jarvis.domain.assistant.PendingConfirmation
@@ -37,6 +40,8 @@ class VoiceSessionController(
     private val speechRecognizer: SpeechRecognizer,
     private val textToSpeech: TextToSpeechEngine,
     private val agentLoop: AgentLoop,
+    /** Renders the agent's structured messages in the user's language (§42). */
+    private val messages: AssistantMessageRenderer,
     private val settingsProvider: suspend () -> AssistantSettings,
     private val onTurnFinished: suspend (AssistantRequest, String) -> Unit = { _, _ -> },
     private val logger: Logger = NoOpLogger,
@@ -131,15 +136,40 @@ class VoiceSessionController(
     /** Text input path — the same agent, without the microphone (README §37). */
     fun submitText(text: String) = submit(text, InputChannel.TEXT)
 
+    /** The user tapped "Confirm" on a pending sensitive action (§29). */
+    fun confirmPending() = submit(ConfirmationParser.CANONICAL_YES, InputChannel.TEXT)
+
+    /** The user tapped "Cancel". */
+    fun declinePending() = submit(ConfirmationParser.CANONICAL_NO, InputChannel.TEXT)
+
+    /**
+     * Stops whatever JARVIS is doing: speech, the agent loop and the microphone
+     * (master instruction §67, §68 — cancellation propagates through the layers).
+     */
     fun cancelCurrentTurn() {
         turnJob?.cancel()
         turnJob = null
+        listenJob?.cancel()
+        listenJob = null
         textToSpeech.stop()
-        _state.value = _state.value.copy(phase = VoicePhase.IDLE, activeTool = null)
+        _state.value = _state.value.copy(
+            phase = VoicePhase.IDLE,
+            activeTool = null,
+            partialTranscript = "",
+            microphone = uz.jarvis.core.audio.MicrophoneState.IDLE,
+        )
     }
 
     private fun submit(text: String, channel: InputChannel) {
         if (text.isBlank()) return
+
+        // "Stop" is an interruption, not a request: it never reaches the model
+        // (master instruction §67).
+        if (InterruptionParser.isStopCommand(text) && (_state.value.isBusy || textToSpeech.isSpeaking.value)) {
+            cancelCurrentTurn()
+            return
+        }
+
         turnJob?.cancel()
         turnJob = scope.launch {
             val settings = settingsProvider()
@@ -172,16 +202,17 @@ class VoiceSessionController(
 
                     is AgentEvent.Finished -> {
                         val outcome = event.outcome
+                        val reply = messages.render(outcome.reply)
                         _state.value = _state.value.copy(
                             phase = VoicePhase.SPEAKING,
-                            lastReply = outcome.reply,
+                            lastReply = reply,
                             pendingConfirmation = outcome.pendingConfirmation,
                             activeTool = null,
                         )
-                        onTurnFinished(request, outcome.reply)
+                        onTurnFinished(request, reply)
 
                         if (channel == InputChannel.VOICE || outcome.pendingConfirmation != null) {
-                            speak(outcome.reply, settings)
+                            speak(reply, settings)
                         }
 
                         _state.value = _state.value.copy(phase = VoicePhase.IDLE, note = null)

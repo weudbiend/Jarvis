@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import uz.jarvis.core.ui.components.SectionCard
 import uz.jarvis.core.ui.components.ToggleRow
@@ -27,39 +28,38 @@ fun PrivacyScreen(
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
 
-        SectionCard(title = "What leaves the device") {
+        SectionCard(title = stringResource(R.string.privacy_cloud_title)) {
             Text(
-                text = "JARVIS sends the smallest piece of context a request needs — not your whole " +
-                    "screen and not your notification history.",
+                text = stringResource(R.string.privacy_cloud_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             ToggleRow(
-                label = "Minimise what is sent to the cloud",
+                label = stringResource(R.string.privacy_minimise),
                 checked = settings.privacy.minimiseDataSentToCloud,
                 onCheckedChange = { enabled ->
                     onUpdate { current -> current.copy(privacy = current.privacy.copy(minimiseDataSentToCloud = enabled)) }
                 },
             )
             ToggleRow(
-                label = "Keep recent notifications in memory",
+                label = stringResource(R.string.privacy_notifications),
                 checked = settings.privacy.storeNotificationHistory,
-                description = "Needed to answer \"who messaged me?\". Never written to disk.",
+                description = stringResource(R.string.privacy_notifications_detail),
                 onCheckedChange = { enabled ->
                     onUpdate { current -> current.copy(privacy = current.privacy.copy(storeNotificationHistory = enabled)) }
                 },
             )
             ToggleRow(
-                label = "Sync memory to my account",
+                label = stringResource(R.string.privacy_sync_memory),
                 checked = settings.privacy.syncMemoryToCloud,
-                description = "Off by default: memory stays on this phone.",
+                description = stringResource(R.string.privacy_sync_memory_detail),
                 onCheckedChange = { enabled ->
                     onUpdate { current -> current.copy(privacy = current.privacy.copy(syncMemoryToCloud = enabled)) }
                 },
             )
             ToggleRow(
-                label = "Collect diagnostics for beta builds",
+                label = stringResource(R.string.privacy_diagnostics),
                 checked = settings.privacy.diagnosticsEnabled,
                 onCheckedChange = { enabled ->
                     onUpdate { current -> current.copy(privacy = current.privacy.copy(diagnosticsEnabled = enabled)) }
@@ -67,10 +67,19 @@ fun PrivacyScreen(
             )
         }
 
-        SectionCard(title = "Your data", subtitle = "It is yours; remove any of it at any time.") {
-            TextButton(onClick = onClearConversations) { Text("Clear conversation history") }
-            TextButton(onClick = onForgetMemory) { Text("Delete everything JARVIS remembers") }
-            TextButton(onClick = onDeleteAccount) { Text("Delete my account") }
+        SectionCard(
+            title = stringResource(R.string.privacy_data_title),
+            subtitle = stringResource(R.string.privacy_data_subtitle),
+        ) {
+            TextButton(onClick = onClearConversations) {
+                Text(stringResource(R.string.privacy_clear_conversations))
+            }
+            TextButton(onClick = onForgetMemory) {
+                Text(stringResource(R.string.privacy_forget_memory))
+            }
+            TextButton(onClick = onDeleteAccount) {
+                Text(stringResource(R.string.privacy_delete_account))
+            }
         }
     }
 }

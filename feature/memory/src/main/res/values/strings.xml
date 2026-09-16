@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_intro">Everything JARVIS remembers about you is listed here.</string>
+    <string name="memory_forget">Forget</string>
+    <string name="memory_forget_all">Forget everything</string>
+    <string name="memory_local_only">stays on this device</string>
+    <string name="memory_kind_identity">identity</string>
+    <string name="memory_kind_preference">preference</string>
+    <string name="memory_kind_routine">routine</string>
+    <string name="memory_kind_instruction">instruction</string>
+    <string name="memory_kind_fact">fact</string>
+</resources>

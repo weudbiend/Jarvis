@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_accessibility_service_description">Позволяет JARVIS читать экран, нажимать, вводить текст и прокручивать вместо вас по вашей просьбе. JARVIS действует только по вашим командам.</string>
+</resources>

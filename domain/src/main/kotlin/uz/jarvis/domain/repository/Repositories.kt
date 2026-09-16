@@ -19,6 +19,12 @@ interface MemoryRepository {
     suspend fun update(entry: MemoryEntry)
     suspend fun forget(id: String)
     suspend fun forgetAll()
+
+    /**
+     * Pushes anything not yet mirrored to the account. A no-op while cloud sync
+     * is off, which is the default (README §27).
+     */
+    suspend fun syncPending() = Unit
 }
 
 interface ConversationRepository {

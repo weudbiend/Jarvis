@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assistant_missing_capabilities">Qurilmada ishlash uchun JARVIS\'ga ruxsat kerak: %1$s.</string>
+    <string name="assistant_open_permission_center">Ruxsatlar markazini ochish</string>
+    <string name="assistant_idle_hint">Ilovani ochishni, bildirishnomalarni o\'qishni yoki xabar yuborishni so\'rang.</string>
+    <string name="assistant_running_tool">%1$s bajarilmoqda…</string>
+    <string name="assistant_confirm">Tasdiqlash</string>
+    <string name="assistant_cancel">Bekor qilish</string>
+    <string name="assistant_stop">To\'xtatish</string>
+    <string name="assistant_type_instead">Matn bilan yozish</string>
+    <string name="assistant_send">Yuborish</string>
+    <string name="assistant_open_conversation">Suhbat (%1$d)</string>
+    <string name="conversation_empty">Hozircha hech narsa aytilmadi.</string>
+    <string name="conversation_clear">Suhbat tarixini tozalash</string>
+    <string name="role_you">Siz</string>
+    <string name="role_jarvis">JARVIS</string>
+    <string name="role_system">Tizim</string>
+</resources>

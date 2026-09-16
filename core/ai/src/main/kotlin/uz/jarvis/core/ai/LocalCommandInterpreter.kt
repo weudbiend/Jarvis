@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.tool.ToolCall
 
 /**
@@ -23,7 +24,7 @@ class LocalCommandInterpreter(
         val stripped = stripWakeWord(text)
 
         exactCommands[stripped]?.let { toolName ->
-            return LocalCommand(call(toolName), spokenAcknowledgement(toolName))
+            return LocalCommand(call(toolName), acknowledgementFor(toolName))
         }
 
         openAppPrefixes.firstNotNullOfOrNull { prefix ->
@@ -32,34 +33,22 @@ class LocalCommandInterpreter(
             // "open telegram" is local; "open telegram and find Aziz" is a plan
             // and belongs to the model (README §21).
             if (appName.isNotBlank() && isPlainAppName(appName)) {
-                return LocalCommand(
-                    call("open_app", buildJsonObject { put("app_name", appName) }),
-                    null,
-                )
+                return LocalCommand(call("open_app", buildJsonObject { put("app_name", appName) }))
             }
         }
 
         volumePattern.find(stripped)?.let { match ->
             val percent = match.groupValues[1].toIntOrNull()
             if (percent != null && percent in 0..100) {
-                return LocalCommand(
-                    call("set_volume", buildJsonObject { put("percent", JsonPrimitive(percent)) }),
-                    null,
-                )
+                return LocalCommand(call("set_volume", buildJsonObject { put("percent", JsonPrimitive(percent)) }))
             }
         }
 
         flashlightOn.firstOrNull { stripped.contains(it) }?.let {
-            return LocalCommand(
-                call("toggle_flashlight", buildJsonObject { put("enabled", JsonPrimitive(true)) }),
-                null,
-            )
+            return LocalCommand(call("toggle_flashlight", buildJsonObject { put("enabled", JsonPrimitive(true)) }))
         }
         flashlightOff.firstOrNull { stripped.contains(it) }?.let {
-            return LocalCommand(
-                call("toggle_flashlight", buildJsonObject { put("enabled", JsonPrimitive(false)) }),
-                null,
-            )
+            return LocalCommand(call("toggle_flashlight", buildJsonObject { put("enabled", JsonPrimitive(false)) }))
         }
 
         return null
@@ -88,10 +77,10 @@ class LocalCommandInterpreter(
     private fun call(name: String, arguments: JsonObject = JsonObject(emptyMap())) =
         ToolCall(id = idGenerator(), name = name, arguments = arguments)
 
-    private fun spokenAcknowledgement(toolName: String): String? = when (toolName) {
-        "press_home" -> "Home."
-        "press_back" -> "Back."
-        else -> null
+    private fun acknowledgementFor(toolName: String): LocalMessageId = when (toolName) {
+        "press_home" -> LocalMessageId.ACK_HOME
+        "press_back" -> LocalMessageId.ACK_BACK
+        else -> LocalMessageId.ACK_DONE
     }
 
     private companion object {
@@ -113,10 +102,6 @@ class LocalCommandInterpreter(
             listOf("go back", "back", "назад", "orqaga").forEach { put(it, "press_back") }
             listOf("home", "go home", "home screen", "домой", "на главный экран", "bosh ekran")
                 .forEach { put(it, "press_home") }
-            listOf("take a screenshot", "screenshot", "скриншот", "скрин", "skrinshot")
-                .forEach { put(it, "take_screenshot") }
-            listOf("what's on screen", "read the screen", "что на экране", "ekranda nima bor")
-                .forEach { put(it, "read_screen") }
             listOf("recent apps", "последние приложения", "oxirgi ilovalar")
                 .forEach { put(it, "press_recents") }
         }
@@ -136,9 +121,13 @@ class LocalCommandInterpreter(
     }
 }
 
-/** A command resolved without the cloud. */
+/**
+ * A command resolved without the cloud (§56).
+ *
+ * The acknowledgement is a message id rather than text: the device speaks it in
+ * the user's language, not in English (§42).
+ */
 data class LocalCommand(
     val call: ToolCall,
-    /** Optional canned reply; when null the tool's own summary is spoken. */
-    val acknowledgement: String?,
+    val acknowledgement: LocalMessageId = LocalMessageId.ACK_DONE,
 )

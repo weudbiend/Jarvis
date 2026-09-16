@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import uz.jarvis.core.ui.components.JarvisOrb
 
@@ -39,6 +40,8 @@ fun AssistantScreen(
     state: AssistantUiState,
     onMicrophoneTapped: () -> Unit,
     onSend: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDecline: () -> Unit,
     onCancel: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenConversation: () -> Unit,
@@ -53,13 +56,16 @@ fun AssistantScreen(
     ) {
         if (state.missingCriticalCapabilities.isNotEmpty()) {
             Text(
-                text = "JARVIS needs " +
-                    state.missingCriticalCapabilities.joinToString { it.displayName } +
-                    " to act on your device.",
+                text = stringResource(
+                    R.string.assistant_missing_capabilities,
+                    state.missingCriticalCapabilities.joinToString { it.displayName },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
-            TextButton(onClick = onOpenPermissions) { Text("Open the Permission Center") }
+            TextButton(onClick = onOpenPermissions) {
+                Text(stringResource(R.string.assistant_open_permission_center))
+            }
             Spacer(Modifier.height(16.dp))
         }
 
@@ -72,8 +78,9 @@ fun AssistantScreen(
 
         Spacer(Modifier.height(24.dp))
 
+        val idleHint = stringResource(R.string.assistant_idle_hint)
         val headline = state.session.partialTranscript.ifBlank {
-            state.session.lastReply ?: "Ask me to open something, read your notifications, or send a message."
+            state.session.lastReply ?: idleHint
         }
         Text(
             text = headline,
@@ -83,7 +90,7 @@ fun AssistantScreen(
 
         state.session.activeTool?.let { tool ->
             Text(
-                text = "running $tool…",
+                text = stringResource(R.string.assistant_running_tool, tool),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.tertiary,
             )
@@ -91,10 +98,16 @@ fun AssistantScreen(
 
         state.session.pendingConfirmation?.let { pending ->
             Spacer(Modifier.height(12.dp))
-            Text(pending.prompt, style = MaterialTheme.typography.titleMedium)
+            // The prompt itself was rendered in the user's language by the
+            // voice session; the buttons come from resources.
+            Text(state.session.lastReply.orEmpty(), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { onSend("confirm") }) { Text("Confirm") }
-                TextButton(onClick = { onSend("cancel") }) { Text("Cancel") }
+                Button(onClick = onConfirm) {
+                    Text(stringResource(R.string.assistant_confirm))
+                }
+                TextButton(onClick = onDecline) {
+                    Text(stringResource(R.string.assistant_cancel))
+                }
             }
         }
 
@@ -104,7 +117,7 @@ fun AssistantScreen(
         }
 
         if (state.session.isBusy) {
-            TextButton(onClick = onCancel) { Text("Stop") }
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.assistant_stop)) }
         }
 
         Spacer(Modifier.height(32.dp))
@@ -117,7 +130,7 @@ fun AssistantScreen(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Type instead") },
+                placeholder = { Text(stringResource(R.string.assistant_type_instead)) },
                 singleLine = true,
             )
             IconButton(
@@ -128,12 +141,12 @@ fun AssistantScreen(
                     }
                 },
             ) {
-                Icon(Icons.Filled.Send, contentDescription = "Send")
+                Icon(Icons.Filled.Send, contentDescription = stringResource(R.string.assistant_send))
             }
         }
 
         TextButton(onClick = onOpenConversation) {
-            Text("Conversation (${state.messages.size})")
+            Text(stringResource(R.string.assistant_open_conversation, state.messages.size))
         }
     }
 }

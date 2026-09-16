@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="jarvis_accessibility_service_label">JARVIS</string>
+    <!-- The product name is not translated. -->
+    <string name="jarvis_accessibility_service_label" translatable="false">JARVIS</string>
+    <!-- Shown by Android in Settings → Accessibility, so it must be translated. -->
     <string name="jarvis_accessibility_service_description">Lets JARVIS read the screen and tap, type and scroll on your behalf when you ask it to. JARVIS only acts on your commands.</string>
 </resources>

@@ -50,12 +50,20 @@ class SettingsViewModel(
 
     fun update(transform: (AssistantSettings) -> AssistantSettings) {
         viewModelScope.launch {
+            val before = settingsRepository.current()
             settingsRepository.update(transform)
             val updated = settingsRepository.current()
+
             // Apply immediately so the user hears the change (README §11).
             textToSpeech.setSpeechRate(updated.voice.speechRate)
             textToSpeech.setPitch(updated.voice.pitch)
             textToSpeech.selectVoice(updated.voice.voiceName)
+
+            // Turning sync on has to do something visible: push what is already
+            // stored, rather than only applying to future entries.
+            if (!before.privacy.syncMemoryToCloud && updated.privacy.syncMemoryToCloud) {
+                memoryRepository.syncPending()
+            }
         }
     }
 

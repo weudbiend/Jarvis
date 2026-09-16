@@ -12,6 +12,7 @@ import uz.jarvis.core.accessibility.AccessibilityController
 import uz.jarvis.core.accessibility.JarvisAccessibilityService
 import uz.jarvis.core.accessibility.ScreenCapture
 import uz.jarvis.core.accessibility.tools.ClickElementTool
+import uz.jarvis.core.accessibility.tools.FindElementTool
 import uz.jarvis.core.accessibility.tools.GlobalActionTool
 import uz.jarvis.core.accessibility.tools.LongClickElementTool
 import uz.jarvis.core.accessibility.tools.ReadScreenTool
@@ -21,6 +22,7 @@ import uz.jarvis.core.accessibility.tools.TakeScreenshotTool
 import uz.jarvis.core.accessibility.tools.TypeTextTool
 import uz.jarvis.core.ai.AgentContextBuilder
 import uz.jarvis.core.ai.AgentLoop
+import uz.jarvis.core.ai.AgentTraceRecorder
 import uz.jarvis.core.ai.LocalCommandInterpreter
 import uz.jarvis.core.ai.ModelRouter
 import uz.jarvis.core.audio.AndroidSpeechRecognizer
@@ -55,6 +57,7 @@ import uz.jarvis.core.tools.ConfirmationPolicy
 import uz.jarvis.core.tools.InMemoryToolAuditLog
 import uz.jarvis.core.tools.ToolExecutor
 import uz.jarvis.core.tools.ToolRegistry
+import uz.jarvis.core.voice.AndroidAssistantMessages
 import uz.jarvis.core.voice.JarvisVoiceInteractionService
 import uz.jarvis.core.voice.VoiceSessionController
 import uz.jarvis.data.local.JarvisDatabase
@@ -97,7 +100,9 @@ class AppContainer(private val context: Context) {
 
     private val database: JarvisDatabase = Room
         .databaseBuilder(context, JarvisDatabase::class.java, JarvisDatabase.NAME)
-        .fallbackToDestructiveMigration()
+        // No destructive fallback: a schema change must ship a migration rather
+        // than quietly deleting what the user asked JARVIS to remember
+        // (master instruction §76).
         .build()
 
     val settingsRepository = SettingsRepositoryImpl(context)
@@ -126,7 +131,12 @@ class AppContainer(private val context: Context) {
 
     // ----------------------------------------------------------- repositories
 
-    val memoryRepository = MemoryRepositoryImpl(database.memoryDao())
+    val memoryRepository = MemoryRepositoryImpl(
+        dao = database.memoryDao(),
+        api = api,
+        syncEnabled = { settingsState.value.privacy.syncMemoryToCloud },
+        logger = logger,
+    )
     val conversationRepository = ConversationRepositoryImpl(database.conversationDao())
     val authRepository = AuthRepositoryImpl(api, tokenStore)
     val usageRepository = UsageRepositoryImpl(api)
@@ -165,6 +175,7 @@ class AppContainer(private val context: Context) {
         listOf(
             // Screen (README §6.1)
             ReadScreenTool(accessibilityController),
+            FindElementTool(accessibilityController),
             ClickElementTool(accessibilityController),
             LongClickElementTool(accessibilityController),
             TypeTextTool(accessibilityController),
@@ -210,6 +221,9 @@ class AppContainer(private val context: Context) {
 
     val shortTermMemory = ShortTermMemory()
 
+    /** Per-execution traces for the Diagnostics screen (master instruction §57). */
+    val agentTraces = AgentTraceRecorder()
+
     private val agentLoop = AgentLoop(
         gateway = BackendAssistantGateway(api, logger),
         executor = toolExecutor,
@@ -224,6 +238,7 @@ class AppContainer(private val context: Context) {
         ),
         connectivity = connectivity,
         settingsProvider = { settingsRepository.current() },
+        traceRecorder = agentTraces,
         logger = logger,
     )
 
@@ -247,6 +262,7 @@ class AppContainer(private val context: Context) {
         speechRecognizer = speechRecognizer,
         textToSpeech = textToSpeech,
         agentLoop = agentLoop,
+        messages = AndroidAssistantMessages(context),
         settingsProvider = { settingsRepository.current() },
         onTurnFinished = { request, reply ->
             shortTermMemory.recordUserTurn(request.conversationId, request.text)

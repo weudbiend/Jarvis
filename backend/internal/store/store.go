@@ -3,7 +3,6 @@ package store
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"time"
@@ -44,16 +43,6 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 func (s *Store) Close() { s.pool.Close() }
 
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
-
-//go:embed schema.sql
-var schema string
-
-// Migrate applies the schema. Every statement is idempotent, so it is safe to
-// run on every boot.
-func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, schema)
-	return err
-}
 
 type User struct {
 	ID           string

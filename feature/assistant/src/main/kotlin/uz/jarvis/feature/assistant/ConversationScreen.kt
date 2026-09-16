@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import uz.jarvis.domain.assistant.ConversationMessage
@@ -27,7 +28,7 @@ fun ConversationScreen(
     Column(modifier = modifier.fillMaxSize()) {
         if (messages.isEmpty()) {
             Text(
-                text = "Nothing said yet.",
+                text = stringResource(R.string.conversation_empty),
                 modifier = Modifier.fillMaxWidth().padding(32.dp),
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -38,10 +39,10 @@ fun ConversationScreen(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(
                         text = when (message.role) {
-                            MessageRole.USER -> "You"
-                            MessageRole.ASSISTANT -> "JARVIS"
-                            MessageRole.TOOL -> message.toolCall?.name ?: "tool"
-                            MessageRole.SYSTEM -> "system"
+                            MessageRole.USER -> stringResource(R.string.role_you)
+                            MessageRole.ASSISTANT -> stringResource(R.string.role_jarvis)
+                            MessageRole.TOOL -> message.toolCall?.name.orEmpty()
+                            MessageRole.SYSTEM -> stringResource(R.string.role_system)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
@@ -54,7 +55,7 @@ fun ConversationScreen(
             onClick = onClear,
             modifier = Modifier.align(Alignment.End).padding(16.dp),
         ) {
-            Text("Clear conversation history")
+            Text(stringResource(R.string.conversation_clear))
         }
     }
 }

@@ -90,7 +90,7 @@ class ToolExecutor(
                 call,
                 arguments.asMap(),
                 ToolResult.NeedsConfirmation(
-                    prompt = confirmationPolicy.prompt(spec, arguments.asMap()),
+                    action = confirmationPolicy.describe(spec, arguments.asMap()),
                     toolName = spec.name,
                     arguments = arguments.asMap(),
                 ),

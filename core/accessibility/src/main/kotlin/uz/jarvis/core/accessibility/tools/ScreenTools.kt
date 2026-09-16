@@ -301,3 +301,55 @@ class GlobalActionTool(
             GlobalActionTool(controller, "press_recents", "Show recent apps") { controller.pressRecents() }
     }
 }
+
+/**
+ * Locates an element without touching it (master instruction §10).
+ *
+ * This is what lets the agent check a precondition — "is the Send button there
+ * yet?" — as part of the verification loop, instead of clicking hopefully and
+ * finding out afterwards.
+ */
+class FindElementTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "find_element",
+        description = "Check whether an element is on screen and describe it",
+        parameters = listOf(
+            ToolParameter("text", ParameterType.STRING, "Visible text, content description or resource id"),
+        ),
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        readOnly = true,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val query = arguments.string("text")
+
+        return when (val resolved = controller.resolve(elementId = null, query = query)) {
+            is AccessibilityController.ResolveResult.Found -> {
+                val node = resolved.node
+                val snapshot = controller.snapshot()
+                val element = snapshot.findByText(query).firstOrNull()
+                ToolResult.Success(
+                    summary = "Found \"$query\" on screen",
+                    data = buildMap {
+                        put("found", "true")
+                        element?.id?.let { put("element_id", it) }
+                        put("clickable", node.isClickable.toString())
+                        put("editable", node.isEditable.toString())
+                        node.text?.toString()?.let { put("text", it) }
+                    },
+                )
+            }
+
+            is AccessibilityController.ResolveResult.Stale,
+            is AccessibilityController.ResolveResult.NotFound,
+            -> ToolResult.Success(
+                // Not finding something is a fact, not a failure: the agent
+                // needs the answer either way.
+                summary = "\"$query\" is not on the current screen",
+                data = mapOf("found" to "false"),
+            )
+        }
+    }
+}

@@ -20,6 +20,9 @@ enum class AgentStopReason {
     NEEDS_USER_INPUT,
     NEEDS_CONFIRMATION,
     STEP_LIMIT_REACHED,
+
+    /** The overall time budget for one request ran out (master instruction §28). */
+    BUDGET_EXHAUSTED,
     UNRECOVERABLE_FAILURE,
     CANCELLED,
     OFFLINE,
@@ -27,7 +30,7 @@ enum class AgentStopReason {
 
 /** The outcome of one user turn. */
 data class AgentOutcome(
-    val reply: String,
+    val reply: AssistantMessage,
     val stopReason: AgentStopReason,
     val executions: List<ToolExecutionRecord> = emptyList(),
     val pendingConfirmation: PendingConfirmation? = null,
@@ -40,7 +43,8 @@ data class AgentOutcome(
  * confirmation, so this survives only until the user answers or cancels.
  */
 data class PendingConfirmation(
-    val prompt: String,
+    /** What will happen, phrased for the user. Rendered with a localised template. */
+    val action: String,
     val call: ToolCall,
     val createdAtEpochMillis: Long,
 )
@@ -50,6 +54,6 @@ sealed interface AgentEvent {
     data class Thinking(val note: String) : AgentEvent
     data class ToolStarted(val toolName: String) : AgentEvent
     data class ToolFinished(val record: ToolExecutionRecord) : AgentEvent
-    data class Speaking(val text: String) : AgentEvent
+    data class Speaking(val message: AssistantMessage) : AgentEvent
     data class Finished(val outcome: AgentOutcome) : AgentEvent
 }

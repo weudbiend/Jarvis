@@ -1,0 +1,100 @@
+package uz.jarvis.domain.assistant
+
+/**
+ * What JARVIS says back.
+ *
+ * Two sources, deliberately separated (§42 of the master instruction: user-facing
+ * strings must not be hardcoded across Kotlin):
+ *
+ * - [Model] text already comes back in the user's language, because the backend
+ *   tells the model which language to answer in.
+ * - [Local] messages are the ones the app composes itself — cancellations,
+ *   failures, confirmation prompts. They carry an id, not prose, and the Android
+ *   layer renders them from string resources.
+ */
+sealed interface AssistantMessage {
+
+    data class Model(val text: String) : AssistantMessage
+
+    data class Local(
+        val id: LocalMessageId,
+        val arguments: List<String> = emptyList(),
+    ) : AssistantMessage
+
+    companion object {
+        fun local(id: LocalMessageId, vararg arguments: String) = Local(id, arguments.toList())
+    }
+}
+
+/**
+ * Every sentence JARVIS can produce without the model.
+ *
+ * Adding one means adding a translation in each localised `strings.xml`; that is
+ * the point — a missing translation becomes a compile-time resource error rather
+ * than English leaking into an Uzbek conversation.
+ */
+enum class LocalMessageId {
+    /** A deterministic local action finished. */
+    ACK_DONE,
+
+    /** Went back. */
+    ACK_BACK,
+
+    /** Returned to the home screen. */
+    ACK_HOME,
+
+    /** The user declined a confirmation. */
+    CANCELLED,
+
+    /** Sensitive action awaiting an explicit yes. Argument: what will happen. */
+    CONFIRM_ACTION,
+
+    /** The answer to a confirmation was neither yes nor no. Argument: the action. */
+    CONFIRMATION_UNCLEAR,
+
+    /** No network: only local tools are available. */
+    OFFLINE_LIMITED,
+
+    /** The backend could not be reached. */
+    BACKEND_UNREACHABLE,
+
+    /** Several tool calls failed in a row. */
+    RETRIES_EXHAUSTED,
+
+    /** The step limit was hit before the task finished. Argument: step count. */
+    STEP_LIMIT_REACHED,
+
+    /** The overall time budget for one request ran out. */
+    TIME_BUDGET_REACHED,
+
+    /** A capability is missing. Argument: capability name. */
+    MISSING_PERMISSION,
+
+    /** The accessibility service is not running. */
+    ACCESSIBILITY_UNAVAILABLE,
+
+    /** Nothing on screen matched. */
+    ELEMENT_NOT_FOUND,
+
+    /** The requested app is not installed. Argument: the failure detail. */
+    APP_NOT_FOUND,
+
+    /** Several things matched and the user must choose. Argument: the candidates. */
+    AMBIGUOUS_TARGET,
+
+    /** The device has no usable network. */
+    NETWORK_UNAVAILABLE,
+
+    /** Anything else a tool reported. Argument: the tool's own message. */
+    TOOL_FAILED,
+}
+
+/**
+ * Renders an [AssistantMessage] as text in the user's language.
+ *
+ * Implemented on Android against string resources; the agent layer stays free of
+ * both Android and of English prose.
+ */
+fun interface AssistantMessageRenderer {
+    fun render(message: AssistantMessage): String
+}

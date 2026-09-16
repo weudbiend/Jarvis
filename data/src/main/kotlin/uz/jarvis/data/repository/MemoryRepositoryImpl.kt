@@ -2,7 +2,11 @@ package uz.jarvis.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import uz.jarvis.core.common.Logger
+import uz.jarvis.core.common.NoOpLogger
 import uz.jarvis.core.memory.MemoryPolicy
+import uz.jarvis.data.remote.CreateMemoryRequest
+import uz.jarvis.data.remote.JarvisApi
 import uz.jarvis.data.local.MemoryDao
 import uz.jarvis.data.local.MemoryEntity
 import uz.jarvis.domain.memory.MemoryEntry
@@ -13,12 +17,19 @@ import java.util.UUID
 /**
  * Long-term memory, on device.
  *
- * Cloud sync is opt-in (README §27 privacy settings); until the user turns it
- * on, memory never leaves the phone. [MemoryPolicy] refuses credentials before
- * anything is written (README §26, §30).
+ * The phone is the source of truth. Cloud sync is opt-in (README §27): while it
+ * is off — the default — nothing leaves the device, and entries marked
+ * `localOnly` never leave it at all. Mirroring is best effort: a failed upload
+ * must not lose what the user asked JARVIS to remember.
+ *
+ * [MemoryPolicy] refuses credentials before anything is written (README §26,
+ * master instruction §62).
  */
 class MemoryRepositoryImpl(
     private val dao: MemoryDao,
+    private val api: JarvisApi,
+    private val syncEnabled: suspend () -> Boolean,
+    private val logger: Logger = NoOpLogger,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : MemoryRepository {
 
@@ -40,6 +51,7 @@ class MemoryRepositoryImpl(
             localOnly = localOnly,
         )
         dao.upsert(entry.toEntity())
+        if (!localOnly) mirrorToCloud(entry)
         return entry
     }
 
@@ -48,9 +60,46 @@ class MemoryRepositoryImpl(
         dao.upsert(entry.copy(updatedAtEpochMillis = clock()).toEntity())
     }
 
-    override suspend fun forget(id: String) = dao.delete(id)
+    override suspend fun forget(id: String) {
+        val remoteId = dao.all().firstOrNull { it.id == id }?.remoteId
+        dao.delete(id)
+        if (remoteId != null) {
+            runCatching { api.deleteMemory(remoteId) }
+                .onFailure { error -> logger.warn(TAG, "Could not delete the cloud copy", error) }
+        }
+    }
 
-    override suspend fun forgetAll() = dao.deleteAll()
+    override suspend fun forgetAll() {
+        val remoteIds = dao.all().mapNotNull { it.remoteId }
+        dao.deleteAll()
+        remoteIds.forEach { remoteId ->
+            runCatching { api.deleteMemory(remoteId) }
+                .onFailure { error -> logger.warn(TAG, "Could not delete the cloud copy", error) }
+        }
+    }
+
+    /**
+     * Pushes anything written while sync was off or the network was down.
+     * Called after sign-in and when the user enables sync.
+     */
+    override suspend fun syncPending() {
+        if (!syncEnabled()) return
+        dao.notYetSynced().forEach { entity -> mirrorToCloud(entity.toDomain()) }
+    }
+
+    private suspend fun mirrorToCloud(entry: MemoryEntry) {
+        if (!syncEnabled()) return
+        runCatching { api.createMemory(CreateMemoryRequest(entry.kind.name, entry.content)) }
+            .onSuccess { remote -> dao.markSynced(entry.id, remote.id) }
+            .onFailure { error ->
+                // The local copy stands; the next syncPending() will retry.
+                logger.warn(TAG, "Could not mirror a memory entry to the account", error)
+            }
+    }
+
+    private companion object {
+        const val TAG = "MemoryRepository"
+    }
 }
 
 internal fun MemoryEntity.toDomain() = MemoryEntry(
@@ -63,8 +112,9 @@ internal fun MemoryEntity.toDomain() = MemoryEntry(
     localOnly = localOnly,
 )
 
-internal fun MemoryEntry.toEntity() = MemoryEntity(
+internal fun MemoryEntry.toEntity(remoteId: String? = null) = MemoryEntity(
     id = id,
+    remoteId = remoteId,
     kind = kind.name,
     content = content,
     createdAt = createdAtEpochMillis,

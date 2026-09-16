@@ -1,6 +1,77 @@
 # Changelog
 
-Semantic versioning, as required by README §41.
+Semantic versioning, as required by README §41. Each entry records what changed,
+why, which modules it touched, what it does not do, and what was actually tested
+(master instruction §51).
+
+## Unreleased — conformance pass against the master AI coding instruction
+
+**Why:** the 92-section engineering contract (`JARVIS_Master_AI_Coding_Instruction`)
+was reviewed against the existing code. These are the gaps it exposed.
+
+### Changed
+
+- **Localisation (§42, §60).** Every user-facing string moved into Android
+  resources with Uzbek, Russian and English translations. The assistant's own
+  sentences — cancellations, failures, confirmation prompts, acknowledgements —
+  are no longer English literals in Kotlin: `AgentOutcome.reply` is now an
+  `AssistantMessage`, either model text (already in the user's language) or a
+  `LocalMessageId` the Android layer renders from resources. Adding a message
+  without a translation is now a compile error.
+  *Modules: `:domain`, `:core:ai`, `:core:tools`, `:core:voice`, `:core:ui`,
+  `:core:permissions`, `:feature:*`, `:app`.*
+- **Confirmation prompts** carry the action, not a finished English sentence;
+  the "…. Confirm?" template comes from resources. The Confirm and Cancel
+  buttons call explicit callbacks instead of sending words through the parser.
+  *Modules: `:core:tools`, `:core:voice`, `:feature:assistant`.*
+- **Local fast path** no longer claims commands whose result needs
+  interpreting (`read_screen`, `take_screenshot`); those go to the model.
+  *Module: `:core:ai`.*
+- **Room** no longer uses `fallbackToDestructiveMigration()`. A schema change
+  must ship a migration rather than deleting what the user asked JARVIS to
+  remember (§76). *Modules: `:app`, `:data`.*
+- **Backend schema** moved from apply-on-boot to numbered, version-controlled
+  migrations with a `schema_migrations` table, applied one transaction each
+  (§63, §76). *Module: `backend/internal/store`.*
+
+### Added
+
+- **Execution budget (§28).** One request may occupy the device for 90 seconds;
+  past that the loop stops with `BUDGET_EXHAUSTED` and says so.
+- **Agent trace (§57).** Request → plan → tool → observation → verification →
+  response, redacted at capture, shown on the Diagnostics screen.
+- **`find_element` tool (§10).** Checks whether an element is on screen without
+  touching it, so preconditions can be verified before acting.
+- **Interruption (§67).** "Stop" — in any of the three languages — cancels
+  speech, the agent loop and the microphone locally, without a model call.
+- **Audio focus (§69).** TTS requests transient ducking focus and returns it,
+  and stops when something more important takes the audio.
+- **Memory cloud sync.** The privacy toggle now does what it says: local-first,
+  opt-in, best-effort mirroring, with pending entries pushed when it is enabled.
+  Previously the switch stored a preference that nothing read.
+- **`docs/FEATURE_STATUS.md` (§52, §82).** Per-feature status table and the
+  environment-blocker report, including the exact commands to run where an
+  Android SDK exists.
+
+### Tests performed
+
+- Kotlin: 49 unit tests across `:domain`, `:core:tools`, `:core:ai`,
+  `:core:memory`, `:core:common` — all passing. New coverage: model routing,
+  registry filtering, UI snapshot compaction, short-term memory, interruption
+  parsing.
+- Go: full suite, `go vet`, `gofmt` — all passing, including new migration
+  tests that fail the build if a migration contains `DROP TABLE`, `DROP COLUMN`
+  or `TRUNCATE`.
+
+### Limitations
+
+- Still **no Android compilation and no device run** — see the environment
+  blockers in `docs/FEATURE_STATUS.md`.
+- Tool descriptions and failure details sent to the model remain in English;
+  they are model-facing data, and the model answers in the user's language.
+  Localising them would matter only if they were ever spoken verbatim.
+- Barge-in (interrupting while JARVIS speaks) needs the microphone open during
+  playback; today the user taps or speaks after the sentence.
 
 ## 0.1.0-alpha — unreleased
 

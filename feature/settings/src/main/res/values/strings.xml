@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Voice settings -->
+    <string name="voice_wake_word_title">Wake word</string>
+    <string name="voice_wake_word_subtitle">Detected on your device, not in the cloud.</string>
+    <string name="voice_wake_word_label">Phrase</string>
+    <string name="voice_wake_word_toggle">Listen for the wake word</string>
+    <string name="voice_wake_word_toggle_detail">A notification shows whenever the microphone is open.</string>
+    <string name="voice_speech_title">Speech</string>
+    <string name="voice_speed">Speed %1$s×</string>
+    <string name="voice_pitch">Pitch %1$s</string>
+    <string name="voice_interrupt">Stop speaking when I start talking</string>
+    <string name="voice_default_voice">System default voice</string>
+    <string name="voice_system_default">System default</string>
+    <string name="voice_language_title">Language</string>
+    <string name="voice_autonomy_title">Autonomy</string>
+    <string name="voice_autonomy_subtitle">How often JARVIS checks with you before acting.</string>
+    <string name="voice_confirm_critical">Only irreversible actions</string>
+    <string name="voice_confirm_elevated">Messages, calls and above (recommended)</string>
+    <string name="voice_confirm_everything">Ask before everything</string>
+    <string name="voice_autonomous_toggle">Complete multi-step tasks on my behalf</string>
+    <string name="voice_autonomous_detail">Harmless intermediate steps run without asking.</string>
+    <string name="voice_answers_title">Answers</string>
+    <string name="verbosity_brief">Brief</string>
+    <string name="verbosity_normal">Normal</string>
+    <string name="verbosity_detailed">Detailed</string>
+
+    <!-- Privacy -->
+    <string name="privacy_cloud_title">What leaves the device</string>
+    <string name="privacy_cloud_body">JARVIS sends the smallest piece of context a request needs — not your whole screen and not your notification history.</string>
+    <string name="privacy_minimise">Minimise what is sent to the cloud</string>
+    <string name="privacy_notifications">Keep recent notifications in memory</string>
+    <string name="privacy_notifications_detail">Needed to answer \"who messaged me?\". Never written to disk.</string>
+    <string name="privacy_sync_memory">Sync memory to my account</string>
+    <string name="privacy_sync_memory_detail">Off by default: memory stays on this phone.</string>
+    <string name="privacy_diagnostics">Collect diagnostics for beta builds</string>
+    <string name="privacy_data_title">Your data</string>
+    <string name="privacy_data_subtitle">It is yours; remove any of it at any time.</string>
+    <string name="privacy_clear_conversations">Clear conversation history</string>
+    <string name="privacy_forget_memory">Delete everything JARVIS remembers</string>
+    <string name="privacy_delete_account">Delete my account</string>
+
+    <!-- Capabilities -->
+    <string name="capabilities_summary">%1$d of %2$d capabilities are ready to use.</string>
+    <string name="capabilities_ready">Ready</string>
+    <string name="capabilities_blocked">Blocked</string>
+    <string name="capabilities_needs">needs %1$s</string>
+    <string name="capabilities_always_confirmed">always confirmed</string>
+    <string name="capabilities_confirmed_by_default">confirmed by default</string>
+    <string name="capabilities_needs_internet">needs internet</string>
+
+    <!-- Usage -->
+    <string name="usage_period">This period</string>
+    <string name="usage_loading">Loading usage…</string>
+    <string name="usage_requests">Requests: %1$d</string>
+    <string name="usage_input_tokens">Input tokens: %1$d</string>
+    <string name="usage_output_tokens">Output tokens: %1$d</string>
+    <string name="usage_cost">Estimated cost: $%1$s</string>
+    <string name="usage_quota">Remaining requests: %1$d of %2$s</string>
+    <string name="usage_refresh">Refresh</string>
+
+    <!-- Account -->
+    <string name="account_signed_in">Signed in</string>
+    <string name="account_plan">Plan: %1$s</string>
+    <string name="account_beta">Beta build — thank you for testing.</string>
+    <string name="account_sign_out">Sign out</string>
+    <string name="account_sign_in">Sign in</string>
+    <string name="account_sign_in_subtitle">Your account is what lets JARVIS reach its AI backend. No AI keys are stored in the app.</string>
+    <string name="account_email">Email</string>
+    <string name="account_password">Password</string>
+    <string name="account_create">Create an account</string>
+
+    <!-- Diagnostics -->
+    <string name="diagnostics_intro">Recent tool executions. Arguments are redacted before they are recorded.</string>
+    <string name="diagnostics_export">Export diagnostics</string>
+    <string name="diagnostics_traces">Recent agent runs</string>
+    <string name="diagnostics_ok">ok</string>
+    <string name="diagnostics_ok_unverified">ok (unverified)</string>
+    <string name="diagnostics_awaiting_confirmation">waiting for confirmation</string>
+</resources>

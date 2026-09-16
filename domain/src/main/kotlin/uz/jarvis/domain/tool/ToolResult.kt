@@ -51,7 +51,12 @@ sealed interface ToolResult {
      * (README §23). The agent surfaces [prompt] and waits for an explicit answer.
      */
     data class NeedsConfirmation(
-        val prompt: String,
+        /**
+         * What the tool is about to do, phrased for a person. The voice and UI
+         * layers wrap it in a localised "…. Confirm?" template rather than the
+         * engine hardcoding English.
+         */
+        val action: String,
         val toolName: String,
         val arguments: Map<String, Any?>,
     ) : ToolResult

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orb_listening">LISTENING</string>
+    <string name="orb_working">WORKING</string>
+    <string name="orb_idle">TAP OR SAY JARVIS</string>
+</resources>

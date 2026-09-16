@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_center_intro">JARVIS only uses what you grant. Nothing here is assumed.</string>
+    <string name="permission_state_granted">Granted</string>
+    <string name="permission_state_denied">Not granted</string>
+    <string name="permission_state_blocked">Blocked — enable it in Settings</string>
+    <string name="permission_state_unsupported">Not available on this device</string>
+    <string name="permission_action_allow">Allow</string>
+    <string name="permission_action_settings">Open Settings</string>
+
+    <string name="capability_microphone">Microphone</string>
+    <string name="capability_contacts">Contacts</string>
+    <string name="capability_phone">Phone</string>
+    <string name="capability_sms">SMS</string>
+    <string name="capability_notifications">Notifications</string>
+    <string name="capability_accessibility">Accessibility</string>
+    <string name="capability_voice_assistant">Voice Assistant</string>
+    <string name="capability_location">Location</string>
+    <string name="capability_calendar">Calendar</string>
+    <string name="capability_screen_capture">Screen capture</string>
+    <string name="capability_network">Network</string>
+
+    <string name="rationale_microphone">Needed to hear the wake word and your voice commands.</string>
+    <string name="rationale_contacts">Lets JARVIS turn \"call Aziz\" into a real contact.</string>
+    <string name="rationale_phone">Lets JARVIS place a call you asked for.</string>
+    <string name="rationale_sms">Lets JARVIS send an SMS after you confirm it.</string>
+    <string name="rationale_notifications">Lets JARVIS tell you who contacted you and summarise notifications.</string>
+    <string name="rationale_accessibility">The core of JARVIS: reading the screen and tapping, typing and scrolling for you.</string>
+    <string name="rationale_voice_assistant">Lets you summon JARVIS the way you summon the system assistant.</string>
+    <string name="rationale_location">Used only when you ask something that depends on where you are.</string>
+    <string name="rationale_calendar">Lets JARVIS read your agenda and create events you ask for.</string>
+    <string name="rationale_screen_capture">Used when a screenshot is needed to understand an unfamiliar screen.</string>
+    <string name="rationale_network">Needed to reach the JARVIS server for anything the device cannot do alone.</string>
+
+    <string name="enable_microphone">Allow the microphone permission when JARVIS asks, or enable it in Settings → Apps → JARVIS → Permissions.</string>
+    <string name="enable_contacts">Settings → Apps → JARVIS → Permissions → Contacts.</string>
+    <string name="enable_phone">Settings → Apps → JARVIS → Permissions → Phone.</string>
+    <string name="enable_sms">Settings → Apps → JARVIS → Permissions → SMS.</string>
+    <string name="enable_notifications">Settings → Notifications → Device &amp; app notifications → JARVIS → Allow notification access.</string>
+    <string name="enable_accessibility">Settings → Accessibility → Installed apps → JARVIS → turn on.</string>
+    <string name="enable_voice_assistant">Settings → Apps → Default apps → Digital assistant app → JARVIS.</string>
+    <string name="enable_location">Settings → Apps → JARVIS → Permissions → Location.</string>
+    <string name="enable_calendar">Settings → Apps → JARVIS → Permissions → Calendar.</string>
+    <string name="enable_screen_capture">Comes with Accessibility; no separate setting.</string>
+    <string name="enable_network">Granted at install time.</string>
+</resources>

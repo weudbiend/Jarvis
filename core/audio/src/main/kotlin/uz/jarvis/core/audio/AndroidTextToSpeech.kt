@@ -1,6 +1,9 @@
 package uz.jarvis.core.audio
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -20,6 +23,41 @@ import java.util.concurrent.ConcurrentHashMap
  * session calls the moment the user starts talking.
  */
 class AndroidTextToSpeech(context: Context) : TextToSpeechEngine {
+
+    private val appContext = context.applicationContext
+
+    private val audioManager: AudioManager?
+        get() = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    /**
+     * Speech ducks whatever is playing instead of talking over it, and the focus
+     * is handed back the moment JARVIS stops (master instruction §69).
+     */
+    private val focusRequest: AudioFocusRequest = AudioFocusRequest
+        .Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build(),
+        )
+        .setOnAudioFocusChangeListener { change ->
+            // Something more important took the audio: stop rather than compete.
+            if (change == AudioManager.AUDIOFOCUS_LOSS ||
+                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+            ) {
+                stop()
+            }
+        }
+        .build()
+
+    private fun requestFocus() {
+        audioManager?.requestAudioFocus(focusRequest)
+    }
+
+    private fun abandonFocus() {
+        audioManager?.abandonAudioFocusRequest(focusRequest)
+    }
 
     private val speaking = MutableStateFlow(false)
     private val pending = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
@@ -74,18 +112,26 @@ class AndroidTextToSpeech(context: Context) : TextToSpeechEngine {
         val completion = CompletableDeferred<Unit>()
         pending[utteranceId] = completion
         val queueMode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        requestFocus()
         val result = engine.speak(text, queueMode, Bundle(), utteranceId)
         if (result != TextToSpeech.SUCCESS) {
             pending.remove(utteranceId)
+            abandonFocus()
             return
         }
-        completion.await()
+        try {
+            completion.await()
+        } finally {
+            // Also runs when the caller is cancelled mid-sentence (§68).
+            if (pending.isEmpty()) abandonFocus()
+        }
     }
 
     override fun stop() {
         engine.stop()
         speaking.value = false
         pending.keys.toList().forEach(::finish)
+        abandonFocus()
     }
 
     override fun setSpeechRate(rate: Float) {
