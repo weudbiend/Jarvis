@@ -1,0 +1,1908 @@
+# JARVIS — Advanced Android AI Assistant
+
+> **Project type:** Native Android AI Agent
+> **Primary language:** Kotlin
+> **UI:** Jetpack Compose
+> **Build system:** Gradle
+> **IDE:** VS Code compatible, Android Studio optional
+> **Distribution:** Direct APK distribution from our own website
+> **Cloud:** Go backend + PostgreSQL + optional Redis
+> **AI:** OpenAI API through our backend
+> **Repository:** GitHub
+> **Target:** Advanced personal Android AI assistant / autonomous device agent
+
+---
+
+# 1. MASTER INSTRUCTION FOR AI DEVELOPERS
+
+You are working on **JARVIS**, an advanced Android AI assistant.
+
+Before modifying, creating, deleting, refactoring, or explaining any project code, you MUST read this README completely.
+
+This README is the **primary product specification and architectural contract**.
+
+Do not treat this document as optional documentation.
+
+Do not remove functionality simply because a simpler implementation is easier.
+
+Do not replace native Android functionality with React Native, Flutter, Expo, or another framework unless explicitly instructed by the project owner.
+
+The project is intentionally designed around deep Android integration.
+
+The goal is to create a highly capable Android AI agent that can understand natural-language voice commands and perform real actions on the user's device.
+
+---
+
+# 2. PRODUCT VISION
+
+JARVIS is not intended to be a simple chatbot.
+
+JARVIS is intended to behave as a **personal AI operating layer for Android**.
+
+The user should be able to communicate naturally with JARVIS through voice or text.
+
+Examples:
+
+* "Jarvis, open Telegram."
+* "Jarvis, message Ali that I'm coming."
+* "Jarvis, read my latest notifications."
+* "Jarvis, find the conversation with Aziz."
+* "Jarvis, scroll down."
+* "Jarvis, press the button."
+* "Jarvis, call Mom."
+* "Jarvis, open YouTube and search for..."
+* "Jarvis, remind me tomorrow at 9."
+* "Jarvis, tell me who contacted me."
+* "Jarvis, take a screenshot."
+* "Jarvis, go back."
+* "Jarvis, return to the home screen."
+
+JARVIS must be designed as an **AI agent capable of planning and executing multi-step actions**, not merely generating responses.
+
+---
+
+# 3. CORE PRINCIPLE
+
+The AI model is the brain.
+
+Android APIs and project tools are the hands.
+
+The backend is the secure infrastructure.
+
+The user remains the owner of the device.
+
+Architecture:
+
+```
+User
+  ↓
+Voice / Text
+  ↓
+Speech-to-Text
+  ↓
+JARVIS Agent
+  ↓
+Planner / Reasoner
+  ↓
+Tool Selection
+  ↓
+Android / Application / Web Tools
+  ↓
+Result
+  ↓
+AI
+  ↓
+Text-to-Speech
+  ↓
+User
+```
+
+The AI must never be directly given arbitrary operating-system privileges.
+
+Instead, the AI receives a controlled set of tools that expose the capabilities we intentionally implement.
+
+The tool layer should be powerful, modular, observable, and extensible.
+
+---
+
+# 4. PRIMARY TECHNOLOGY STACK
+
+## Android
+
+* Kotlin
+* Jetpack Compose
+* Android SDK
+* Gradle
+* Kotlin Coroutines
+* Android Services
+* Android Intents
+* AccessibilityService
+* NotificationListenerService
+* VoiceInteractionService
+* Foreground Services where required
+* Android permissions
+* Room where local persistence is useful
+* WorkManager where appropriate
+
+## Backend
+
+* Go
+* REST API and/or WebSocket
+* PostgreSQL
+* Redis where useful
+* HTTPS
+* JWT/session authentication
+* secure secret management
+
+## AI
+
+AI provider is accessed through the backend.
+
+The Android application MUST NOT contain private AI API keys.
+
+Architecture:
+
+```
+JARVIS APK
+    ↓ HTTPS
+JARVIS Backend
+    ↓
+AI Provider
+```
+
+---
+
+# 5. DISTRIBUTION MODEL
+
+The first six months of development/beta testing are NOT based on Google Play.
+
+The primary distribution mechanism is:
+
+```
+JARVIS website
+    ↓
+APK download
+    ↓
+Android installation
+```
+
+Google Play is not currently part of the deployment target.
+
+However, the project should still follow good Android engineering and security practices.
+
+Do not design the application around Google Play-specific limitations unless explicitly requested.
+
+Do not assume that because Google Play is not being used, Android itself has no restrictions.
+
+Android OS permissions, security boundaries, background execution rules, device-specific limitations, and user-controlled special permissions still apply.
+
+---
+
+# 6. ANDROID SYSTEM INTEGRATION
+
+JARVIS must use native Android capabilities whenever possible.
+
+The following systems are core components.
+
+---
+
+## 6.1 AccessibilityService
+
+AccessibilityService is one of the most important components of JARVIS.
+
+Purpose:
+
+* inspect available UI elements where Android exposes them;
+* identify text;
+* identify buttons;
+* identify input fields;
+* identify clickable elements;
+* inspect accessibility node hierarchy;
+* click elements;
+* long-click elements where supported;
+* enter text where supported;
+* scroll;
+* navigate;
+* interact with supported application UI;
+* observe UI changes;
+* execute multi-step UI operations.
+
+Conceptual example:
+
+```
+User:
+"Send Ali a message saying I'll arrive in 10 minutes."
+
+AI:
+1. Identify Ali.
+2. Open messaging application.
+3. Find conversation.
+4. Locate message input.
+5. Enter message.
+6. Verify UI state.
+7. Send message.
+```
+
+JARVIS must NOT blindly execute coordinates whenever semantic UI information is available.
+
+Preferred hierarchy:
+
+```
+Accessibility node
+    ↓
+resource ID
+    ↓
+content description
+    ↓
+visible text
+    ↓
+semantic structure
+    ↓
+coordinate-based interaction as last resort
+```
+
+The system should verify important actions after execution.
+
+Accessibility behavior must be modular.
+
+Create a dedicated abstraction such as:
+
+```
+AccessibilityController
+```
+
+or equivalent architecture.
+
+Do not scatter Accessibility logic throughout the application.
+
+---
+
+# 7. NOTIFICATION ACCESS
+
+Implement NotificationListenerService.
+
+Purpose:
+
+* receive notification events;
+* inspect notification content where Android provides it;
+* identify originating application;
+* maintain recent notification context;
+* allow JARVIS to answer questions about notifications;
+* allow the assistant to summarize notifications;
+* allow the assistant to identify who contacted the user;
+* correlate notifications with actions when appropriate.
+
+Examples:
+
+```
+"Who messaged me?"
+
+"Read my latest notifications."
+
+"Did anyone contact me?"
+
+"What did Telegram say?"
+```
+
+The notification subsystem must respect Android's actual data exposed by the operating system.
+
+Do not invent notification content.
+
+Store only the minimum information required.
+
+---
+
+# 8. VOICE INTERACTION
+
+Implement VoiceInteractionService where supported by the device and Android version.
+
+Purpose:
+
+* provide system-level assistant integration;
+* receive voice interaction;
+* support assistant invocation;
+* integrate with Android voice interaction mechanisms;
+* allow JARVIS to behave like a real device assistant.
+
+The application should be capable of being configured as the user's default digital assistant where Android supports this.
+
+The architecture must separate:
+
+```
+Wake word detection
+Speech recognition
+AI reasoning
+Tool execution
+Text-to-speech
+```
+
+These must be independent modules.
+
+---
+
+# 9. WAKE WORD
+
+JARVIS should support a configurable wake phrase such as:
+
+```
+"Jarvis"
+```
+
+The wake-word system should ideally operate locally where practical.
+
+Do not continuously send raw microphone audio to the cloud simply to detect the wake word.
+
+Preferred architecture:
+
+```
+Microphone
+    ↓
+Local wake-word detector
+    ↓
+Speech recognition
+    ↓
+AI
+```
+
+Wake-word detection should be optimized for:
+
+* low battery usage;
+* low latency;
+* false-positive reduction;
+* privacy;
+* reliability.
+
+Wake word must be replaceable without rewriting the entire voice system.
+
+---
+
+# 10. SPEECH-TO-TEXT
+
+JARVIS must support voice commands.
+
+Speech-to-text must be abstracted behind an interface.
+
+Example:
+
+```
+SpeechRecognizer
+```
+
+Possible providers may include:
+
+* Android speech recognition;
+* OpenAI speech recognition;
+* another compatible provider.
+
+Do not tightly couple the entire application to one STT provider.
+
+The system should allow future replacement.
+
+---
+
+# 11. TEXT-TO-SPEECH
+
+JARVIS must respond naturally using voice.
+
+Implement a TTS abstraction.
+
+Possible implementations:
+
+* Android TextToSpeech;
+* cloud TTS;
+* another provider.
+
+Requirements:
+
+* low latency;
+* interruptible speech;
+* queue management;
+* configurable voice;
+* configurable speaking speed;
+* ability to stop speaking when user starts talking.
+
+Example:
+
+```
+User:
+"Jarvis, what's the weather?"
+
+JARVIS:
+speaks the response.
+```
+
+---
+
+# 12. MICROPHONE
+
+Use Android microphone permissions correctly.
+
+Primary permission:
+
+```
+RECORD_AUDIO
+```
+
+Request permission only when needed.
+
+Do not record private audio unnecessarily.
+
+The system must clearly control:
+
+* microphone state;
+* listening state;
+* wake-word state;
+* active conversation state.
+
+UI should indicate when the microphone is actively listening.
+
+---
+
+# 13. CONTACTS
+
+JARVIS must optionally access contacts.
+
+Capabilities:
+
+* search contacts;
+* resolve names;
+* resolve phone numbers;
+* distinguish duplicate names;
+* select appropriate contact;
+* use contacts for calls/messages.
+
+Example:
+
+```
+"Call Aziz."
+```
+
+JARVIS:
+
+```
+Search contacts
+→ identify Aziz
+→ initiate call
+```
+
+If multiple people have the same name, JARVIS should ask for clarification instead of randomly selecting one.
+
+---
+
+# 14. PHONE / CALLS
+
+Support phone operations where Android permits them.
+
+Examples:
+
+* call contact;
+* open dialer;
+* identify incoming calls where permissions allow;
+* assist with call-related workflows.
+
+Do not bypass Android telephony security.
+
+Potential permission:
+
+```
+CALL_PHONE
+```
+
+Actions should be implemented through native Android APIs whenever possible.
+
+---
+
+# 15. SMS
+
+Where Android/device permissions allow it, support SMS workflows.
+
+Examples:
+
+```
+"Send Ali: I'm on my way."
+```
+
+Workflow:
+
+```
+Resolve contact
+    ↓
+Prepare message
+    ↓
+Confirm if required
+    ↓
+Send
+    ↓
+Verify result
+```
+
+Potential permission:
+
+```
+SEND_SMS
+```
+
+Do not silently send sensitive messages without the appropriate user authorization model.
+
+---
+
+# 16. APPLICATION CONTROL
+
+JARVIS should be capable of launching installed applications.
+
+Capabilities:
+
+* list installed/available launchable apps where permitted;
+* resolve application name;
+* launch application;
+* return to previous application;
+* open specific activities where publicly available;
+* use intents where supported.
+
+Example:
+
+```
+"Open Telegram."
+
+"Open YouTube."
+
+"Open Settings."
+```
+
+Do not hardcode package names everywhere.
+
+Maintain an application resolver abstraction.
+
+---
+
+# 17. UI UNDERSTANDING
+
+JARVIS must be able to reason about Android UI state.
+
+Create a UI observation layer.
+
+Conceptual representation:
+
+```
+Current application
+Current screen
+Visible text
+Buttons
+Inputs
+Lists
+Selected elements
+Accessibility hierarchy
+Available actions
+```
+
+The AI should receive a compact representation of relevant UI state rather than blindly receiving huge amounts of raw data.
+
+Avoid sending unnecessary screen information to the AI.
+
+---
+
+# 18. SCREENSHOT / SCREEN ANALYSIS
+
+Where technically and legally appropriate, JARVIS may support screenshot capture and visual analysis.
+
+Possible workflow:
+
+```
+Screenshot
+    ↓
+Vision model
+    ↓
+Identify UI
+    ↓
+Select action
+    ↓
+Accessibility / Android action
+```
+
+Screenshot analysis is a fallback when semantic accessibility information is insufficient.
+
+Do not make screenshot analysis the only mechanism.
+
+---
+
+# 19. TOOL SYSTEM
+
+The Tool Engine is a core architectural component.
+
+Every action JARVIS can perform should be represented as a tool.
+
+Examples:
+
+```
+open_app
+close_app
+press_back
+press_home
+click_element
+long_click_element
+type_text
+scroll
+swipe
+read_screen
+screenshot
+read_notifications
+search_contacts
+call_contact
+send_sms
+create_reminder
+create_calendar_event
+get_calendar
+get_location
+open_url
+web_search
+set_volume
+toggle_flashlight
+take_screenshot
+```
+
+Tools must have:
+
+* name;
+* description;
+* input schema;
+* validation;
+* permission requirements;
+* execution;
+* result;
+* error state;
+* logging;
+* optional confirmation requirement.
+
+---
+
+# 20. TOOL EXECUTION
+
+The AI must never directly manipulate Android APIs.
+
+Correct:
+
+```
+AI
+ ↓
+Tool
+ ↓
+Android API
+```
+
+Incorrect:
+
+```
+AI
+ ↓
+arbitrary Android code
+```
+
+Every tool must have a defined contract.
+
+Example:
+
+```
+send_sms(
+    contact = "Ali",
+    message = "I'll arrive in 10 minutes"
+)
+```
+
+The tool validates inputs before execution.
+
+---
+
+# 21. ACTION PLANNER
+
+JARVIS must support multi-step reasoning.
+
+Example:
+
+```
+"Open Telegram, find Aziz, read his latest message, and tell me what he said."
+```
+
+Possible plan:
+
+```
+1. open_app("Telegram")
+2. inspect_screen()
+3. find_element("Aziz")
+4. click_element(...)
+5. inspect_screen()
+6. identify_latest_message()
+7. return result
+```
+
+The planner must be able to:
+
+* create plans;
+* execute tools;
+* observe results;
+* recover from failures;
+* retry safely;
+* re-plan;
+* stop when necessary;
+* report failures honestly.
+
+Do not assume an action succeeded merely because a tool call returned.
+
+Verify important state transitions.
+
+---
+
+# 22. AUTONOMOUS MODE
+
+JARVIS is intended to have a high level of autonomy.
+
+The assistant should be capable of completing multi-step tasks without asking the user about every harmless intermediate action.
+
+For example:
+
+```
+"Find YouTube and play the latest video from X."
+```
+
+JARVIS should not ask:
+
+```
+"May I open YouTube?"
+```
+
+unless the project's permission/security policy specifically requires it.
+
+However, actions involving serious consequences must use confirmation policies.
+
+---
+
+# 23. CONFIRMATION SYSTEM
+
+Sensitive actions require confirmation.
+
+Examples:
+
+* financial transactions;
+* purchases;
+* sending highly sensitive information;
+* deleting large amounts of data;
+* irreversible operations;
+* changing critical security settings.
+
+Example:
+
+```
+JARVIS:
+"Transfer 500,000 UZS to Aziz. Confirm?"
+
+User:
+"Confirm."
+```
+
+Only then execute.
+
+Confirmation must be explicit and unambiguous.
+
+Do not treat silence as confirmation.
+
+Do not infer confirmation from unrelated speech.
+
+---
+
+# 24. BANKING
+
+Banking is NOT part of the initial beta release.
+
+Do not implement automated banking transactions in the first version.
+
+Future banking architecture may include:
+
+* official banking APIs;
+* payment providers;
+* merchant APIs;
+* user confirmation;
+* transaction verification.
+
+Do not assume that Accessibility can reliably control every banking application.
+
+Do not attempt to bypass banking security mechanisms.
+
+Do not store:
+
+* PINs;
+* CVVs;
+* OTP codes;
+* private banking credentials.
+
+Banking functionality must be implemented as a separate module in the future.
+
+---
+
+# 25. WEB ACCESS
+
+JARVIS should eventually support web research.
+
+Examples:
+
+```
+"Search the internet for..."
+"Find the price of..."
+"Compare these products."
+"Find today's information."
+```
+
+Web access should use a dedicated backend/web tool.
+
+Do not give the AI unrestricted network access.
+
+Use controlled tools.
+
+---
+
+# 26. MEMORY
+
+JARVIS should have memory.
+
+Memory types:
+
+## Short-term memory
+
+Current conversation and active task.
+
+## Long-term memory
+
+User-approved information that helps future interactions.
+
+Examples:
+
+* preferred name;
+* preferred language;
+* preferences;
+* recurring workflows;
+* user-created instructions.
+
+Memory must be editable and deletable.
+
+The user must be able to inspect important stored information.
+
+Do not store secrets unnecessarily.
+
+---
+
+# 27. PERSONALIZATION
+
+JARVIS should support:
+
+* language selection;
+* voice selection;
+* wake word;
+* response style;
+* verbosity;
+* confirmation preferences;
+* notification preferences;
+* privacy settings.
+
+Initial language targets:
+
+* Uzbek
+* Russian
+* English
+
+Architecture must allow additional languages.
+
+---
+
+# 28. CONVERSATION SYSTEM
+
+JARVIS should support natural conversation.
+
+The assistant should understand:
+
+```
+User:
+"Open Telegram."
+
+JARVIS:
+"Opened."
+
+User:
+"Find Aziz."
+```
+
+JARVIS should understand that "Aziz" refers to the previously opened Telegram context when appropriate.
+
+Context should be maintained without sending unnecessary historical conversation to the model.
+
+---
+
+# 29. ERROR RECOVERY
+
+JARVIS must handle failure gracefully.
+
+Possible failures:
+
+* application not installed;
+* permission denied;
+* accessibility unavailable;
+* UI changed;
+* element not found;
+* network unavailable;
+* AI timeout;
+* speech recognition failure;
+* TTS failure;
+* tool failure;
+* Android version differences.
+
+Example:
+
+```
+"I couldn't find the Send button."
+```
+
+is better than pretending:
+
+```
+"Message sent."
+```
+
+The assistant must never fabricate successful actions.
+
+---
+
+# 30. SECURITY
+
+Security is a first-class requirement.
+
+Never put private API keys inside the APK.
+
+Never hardcode:
+
+* OpenAI API keys;
+* database passwords;
+* JWT signing secrets;
+* SSH keys;
+* production credentials.
+
+Use:
+
+```
+APK
+  ↓ HTTPS
+Backend
+  ↓
+Secret storage
+  ↓
+AI Provider
+```
+
+Use HTTPS everywhere.
+
+Implement:
+
+* authentication;
+* authorization;
+* rate limiting;
+* secure sessions;
+* token expiration;
+* server-side validation;
+* audit logging;
+* abuse prevention.
+
+---
+
+# 31. BACKEND API
+
+Backend responsibilities:
+
+* authentication;
+* user accounts;
+* AI requests;
+* tool configuration;
+* usage limits;
+* subscription status;
+* memory synchronization;
+* logging;
+* rate limiting;
+* server-side secrets;
+* AI provider integration.
+
+Possible endpoints:
+
+```
+POST /api/v1/auth/login
+POST /api/v1/auth/register
+POST /api/v1/assistant/message
+POST /api/v1/assistant/voice
+POST /api/v1/memory
+GET  /api/v1/memory
+DELETE /api/v1/memory/:id
+GET  /api/v1/usage
+GET  /api/v1/config
+```
+
+Use versioned APIs.
+
+---
+
+# 32. AI MODEL ROUTING
+
+Do not assume every request requires the most expensive model.
+
+Implement model routing.
+
+Example:
+
+```
+Simple command
+    ↓
+lightweight/local processing
+
+Complex reasoning
+    ↓
+stronger AI model
+
+Vision task
+    ↓
+vision-capable model
+```
+
+This reduces latency and cost.
+
+---
+
+# 33. TOKEN / COST MANAGEMENT
+
+Backend should track:
+
+* input tokens;
+* output tokens;
+* request count;
+* estimated cost;
+* model;
+* user;
+* date/time.
+
+Example:
+
+```
+user_id
+model
+input_tokens
+output_tokens
+estimated_cost
+timestamp
+```
+
+Never allow a client to manipulate usage statistics.
+
+---
+
+# 34. LOCAL VS CLOUD PROCESSING
+
+Use local processing whenever practical.
+
+Local candidates:
+
+* wake word;
+* simple commands;
+* basic app launching;
+* basic device controls;
+* cached information.
+
+Cloud candidates:
+
+* complex reasoning;
+* advanced conversation;
+* planning;
+* vision;
+* web research;
+* long-context reasoning.
+
+Goal:
+
+* low latency;
+* lower cost;
+* improved privacy;
+* offline resilience.
+
+---
+
+# 35. OFFLINE MODE
+
+JARVIS should degrade gracefully when the internet is unavailable.
+
+Possible offline capabilities:
+
+* wake word;
+* basic commands;
+* open applications;
+* local device controls;
+* local contacts where permission exists;
+* basic TTS;
+* basic speech recognition where supported.
+
+Do not crash simply because the backend is unavailable.
+
+---
+
+# 36. BACKGROUND OPERATION
+
+JARVIS must be designed for modern Android background restrictions.
+
+Use appropriate Android mechanisms:
+
+* VoiceInteractionService;
+* foreground services where required;
+* WorkManager for deferred work;
+* lifecycle-aware components.
+
+Do not create unnecessary permanent background processes.
+
+Battery consumption is a major product requirement.
+
+---
+
+# 37. UI
+
+Use Jetpack Compose.
+
+The UI should feel modern, minimal, and futuristic without becoming unusable.
+
+Primary screens:
+
+1. Home / Assistant
+2. Conversation
+3. Permissions
+4. Voice settings
+5. Memory
+6. Connected capabilities
+7. Usage
+8. Account
+9. Privacy
+10. Debug / diagnostics for beta builds
+
+The assistant should prioritize voice interaction over traditional chat UI.
+
+---
+
+# 38. PERMISSION CENTER
+
+Create a dedicated permission dashboard.
+
+Display:
+
+```
+Microphone       ✓
+Contacts         ✓
+Phone            ✓
+SMS              ✓
+Notifications    ✓
+Accessibility    ✓
+Voice Assistant  ✓
+```
+
+If unavailable:
+
+```
+Accessibility    ✗
+```
+
+The application should explain how the user can enable the required system setting.
+
+Never silently assume permissions exist.
+
+---
+
+# 39. DEVICE COMPATIBILITY
+
+Do not assume all Android devices behave identically.
+
+Test across:
+
+* Pixel-like Android;
+* Samsung;
+* Xiaomi;
+* OnePlus;
+* other major Android vendors.
+
+Pay particular attention to:
+
+* background execution;
+* battery optimization;
+* Accessibility behavior;
+* notification access;
+* voice assistant integration;
+* microphone behavior.
+
+Device-specific behavior must be isolated where possible.
+
+---
+
+# 40. LOGGING AND DIAGNOSTICS
+
+Beta builds should provide useful diagnostics.
+
+Log:
+
+* tool selected;
+* tool execution;
+* tool result;
+* permission state;
+* service state;
+* AI latency;
+* network errors;
+* Android version;
+* application version.
+
+Never log:
+
+* passwords;
+* API keys;
+* authentication secrets;
+* private message content unnecessarily;
+* banking credentials;
+* OTP codes.
+
+Provide a diagnostic export mechanism for beta testing.
+
+---
+
+# 41. VERSIONING
+
+Use semantic versioning where practical.
+
+Example:
+
+```
+0.1.0-alpha
+0.2.0-beta
+1.0.0
+```
+
+Every release must have:
+
+* version number;
+* changelog;
+* known issues;
+* build identifier.
+
+---
+
+# 42. BUILD SYSTEM
+
+The project must be buildable with Gradle without requiring Android Studio.
+
+Required capability:
+
+```
+./gradlew assembleDebug
+
+./gradlew assembleRelease
+
+./gradlew bundleRelease
+```
+
+The project must remain compatible with command-line builds.
+
+Android Studio is optional.
+
+---
+
+# 43. GITHUB ACTIONS
+
+GitHub Actions should provide cloud Android builds.
+
+Desired workflow:
+
+```
+Developer
+   ↓
+git push
+   ↓
+GitHub
+   ↓
+GitHub Actions
+   ↓
+Gradle
+   ↓
+Android SDK
+   ↓
+APK / AAB
+   ↓
+Artifact / Release
+```
+
+Workflows should eventually support:
+
+```
+Debug APK
+Release APK
+Release AAB
+```
+
+Do not commit production signing keys to Git.
+
+Signing secrets must be stored using GitHub encrypted secrets.
+
+---
+
+# 44. RELEASE SIGNING
+
+The Android release keystore is sensitive.
+
+Never commit it to the repository.
+
+Never put it into public source control.
+
+Use GitHub Secrets or another secure secret mechanism for cloud builds.
+
+Required secret categories may include:
+
+```
+KEYSTORE
+KEYSTORE_PASSWORD
+KEY_ALIAS
+KEY_PASSWORD
+```
+
+Exact implementation may vary.
+
+---
+
+# 45. PROJECT STRUCTURE
+
+Prefer modular architecture.
+
+Possible structure:
+
+```
+app/
+core/
+    ai/
+    audio/
+    permissions/
+    tools/
+    accessibility/
+    notifications/
+    voice/
+    memory/
+    security/
+feature/
+    assistant/
+    settings/
+    memory/
+    permissions/
+data/
+domain/
+```
+
+Do not over-engineer prematurely.
+
+The structure may evolve as the project grows.
+
+---
+
+# 46. CODING RULES
+
+1. Prefer Kotlin.
+2. Prefer coroutines over blocking operations.
+3. Avoid unnecessary dependencies.
+4. Keep Android-specific logic isolated.
+5. Use interfaces around external services.
+6. Do not hardcode secrets.
+7. Do not duplicate business logic.
+8. Write readable code.
+9. Handle errors explicitly.
+10. Do not silently ignore exceptions.
+11. Do not claim an action succeeded without verification.
+12. Keep tool execution observable.
+13. Preserve existing functionality during refactoring.
+14. Do not delete working features without explicit approval.
+15. Do not replace native Android functionality merely for convenience.
+
+---
+
+# 47. AI DEVELOPMENT RULES
+
+When an AI coding agent works on this repository:
+
+### BEFORE coding
+
+1. Read this README.
+2. Inspect the existing repository.
+3. Identify the current architecture.
+4. Identify existing features.
+5. Identify dependencies.
+6. Identify relevant Android APIs.
+7. Determine whether the requested feature already exists.
+
+### BEFORE modifying
+
+Explain internally which modules are affected.
+
+Avoid unnecessary changes.
+
+### AFTER modifying
+
+Verify:
+
+* compilation;
+* tests where available;
+* Android manifest;
+* permissions;
+* Gradle configuration;
+* compatibility;
+* existing functionality.
+
+Never rewrite the entire project merely to implement a small feature.
+
+---
+
+# 48. DO NOT REMOVE FEATURES
+
+Existing functionality is part of the product.
+
+When adding a new feature:
+
+```
+Existing functionality
+      +
+New functionality
+```
+
+not:
+
+```
+Existing functionality
+      →
+rewritten application
+```
+
+unless explicitly requested.
+
+---
+
+# 49. PRIORITY SYSTEM
+
+When requirements conflict, use this priority:
+
+1. User safety
+2. Android security
+3. Data privacy
+4. Core JARVIS functionality
+5. Reliability
+6. Performance
+7. Maintainability
+8. Cost optimization
+9. UI polish
+
+Never sacrifice security merely to make an action easier.
+
+---
+
+# 50. BETA FEATURE TARGET
+
+The first advanced beta should aim to demonstrate:
+
+## Voice
+
+* wake word;
+* speech recognition;
+* natural-language conversation;
+* TTS;
+* interruption.
+
+## Android
+
+* launch applications;
+* navigate;
+* back/home;
+* basic system actions;
+* volume;
+* flashlight;
+* screenshots where supported.
+
+## Accessibility
+
+* inspect UI;
+* identify elements;
+* click;
+* type;
+* scroll;
+* long-click;
+* multi-step workflows;
+* verify actions.
+
+## Notifications
+
+* receive notification events;
+* summarize;
+* answer questions about recent notifications.
+
+## Communication
+
+* contacts;
+* calls;
+* SMS;
+* messaging workflows where technically supported.
+
+## AI
+
+* tool calling;
+* planning;
+* multi-step execution;
+* error recovery;
+* context;
+* memory;
+* model routing.
+
+## Infrastructure
+
+* Go backend;
+* HTTPS;
+* authentication;
+* OpenAI integration;
+* usage tracking;
+* logging;
+* GitHub Actions;
+* automated APK builds.
+
+---
+
+# 51. EXAMPLE HIGH-LEVEL COMMANDS
+
+The system should eventually understand commands such as:
+
+```
+"Jarvis, open Telegram."
+
+"Jarvis, find Aziz."
+
+"Jarvis, read my latest messages."
+
+"Jarvis, send Aziz that I'm coming."
+
+"Jarvis, call Mom."
+
+"Jarvis, open YouTube."
+
+"Jarvis, search for the latest news about X."
+
+"Jarvis, turn on the flashlight."
+
+"Jarvis, set the volume to 40 percent."
+
+"Jarvis, take a screenshot."
+
+"Jarvis, go back."
+
+"Jarvis, open Settings."
+
+"Jarvis, remind me tomorrow at 9 AM."
+
+"Jarvis, create a calendar event."
+
+"Jarvis, summarize my notifications."
+
+"Jarvis, find the application I used yesterday."
+```
+
+The exact availability of each action depends on Android version, device manufacturer, installed applications, permissions, and application-specific behavior.
+
+Never claim universal compatibility when it has not been tested.
+
+---
+
+# 52. APPLICATION-SPECIFIC AUTOMATION
+
+JARVIS should eventually support application-specific adapters where useful.
+
+Possible architecture:
+
+```
+Generic Android Tools
+        +
+Application Adapters
+```
+
+Example:
+
+```
+TelegramAdapter
+WhatsAppAdapter
+YouTubeAdapter
+BrowserAdapter
+```
+
+Application adapters should be optional.
+
+Do not make the entire system dependent on one application's UI.
+
+---
+
+# 53. ADAPTIVE UI AUTOMATION
+
+When interacting with an unfamiliar application, JARVIS should attempt:
+
+```
+1. Accessibility tree
+2. Semantic information
+3. Text matching
+4. Resource identifiers
+5. Content descriptions
+6. Screen/vision analysis
+7. Coordinate interaction as a last resort
+```
+
+The agent should observe after actions and adapt if the UI changes.
+
+---
+
+# 54. VERIFICATION LOOP
+
+Important actions should use:
+
+```
+Observe
+  ↓
+Act
+  ↓
+Observe again
+  ↓
+Verify
+  ↓
+Continue / Retry / Report failure
+```
+
+Example:
+
+```
+Click Send
+   ↓
+Observe screen
+   ↓
+Verify message appears
+   ↓
+Report "Message sent"
+```
+
+If verification fails:
+
+```
+"I couldn't confirm that the message was sent."
+```
+
+Do not fabricate success.
+
+---
+
+# 55. PRIVACY
+
+The user should know when JARVIS is:
+
+* listening;
+* processing audio;
+* accessing notifications;
+* using Accessibility;
+* accessing contacts;
+* making calls;
+* sending messages;
+* communicating with the cloud.
+
+Sensitive information should be minimized before being sent to the backend.
+
+Do not send entire screen contents or entire notification history when only a small piece of information is required.
+
+---
+
+# 56. DATA OWNERSHIP
+
+User data belongs to the user.
+
+Provide mechanisms for:
+
+* viewing stored memory;
+* deleting memory;
+* deleting account;
+* clearing conversation history;
+* controlling cloud synchronization;
+* controlling notification history.
+
+---
+
+# 57. FUTURE FEATURES
+
+Potential future modules:
+
+* banking;
+* official payment APIs;
+* smart home;
+* PC control;
+* browser automation;
+* desktop JARVIS;
+* cross-device synchronization;
+* vehicle integration;
+* wearable integration;
+* advanced vision;
+* local LLM;
+* offline agent;
+* personal knowledge base.
+
+These are future modules.
+
+Do not implement them unless explicitly requested.
+
+---
+
+# 58. BANKING FUTURE RULES
+
+When banking is eventually implemented:
+
+* prefer official APIs;
+* never bypass banking security;
+* require explicit confirmation;
+* never store banking secrets;
+* never store OTP;
+* never bypass biometric authentication;
+* log transaction intent safely;
+* verify final transaction status;
+* clearly display recipient and amount.
+
+Banking is a separate security-sensitive subsystem.
+
+---
+
+# 59. DEVELOPMENT PHASES
+
+## Phase 0 — Environment
+
+* Kotlin
+* Gradle
+* Android SDK
+* Git
+* GitHub
+* VS Code
+* command-line build
+* physical Android device
+
+## Phase 1 — Basic Android
+
+* project
+* Compose UI
+* permissions
+* APK build
+* installation
+
+## Phase 2 — Voice
+
+* microphone
+* STT
+* TTS
+* VoiceInteractionService
+
+## Phase 3 — Accessibility
+
+* AccessibilityService
+* screen inspection
+* click
+* type
+* scroll
+* navigation
+
+## Phase 4 — Notifications
+
+* NotificationListenerService
+* notification processing
+* context
+
+## Phase 5 — AI Agent
+
+* backend
+* OpenAI
+* tool calling
+* planner
+* execution loop
+
+## Phase 6 — Memory
+
+* short-term context
+* long-term memory
+* user controls
+
+## Phase 7 — Advanced Automation
+
+* application adapters
+* vision fallback
+* verification
+* recovery
+
+## Phase 8 — Beta
+
+* performance
+* battery
+* security
+* crash handling
+* diagnostics
+* automated APK builds
+
+## Phase 9 — Commercialization
+
+* website
+* accounts
+* subscriptions
+* usage limits
+* analytics
+* customer support
+
+Banking remains a separate future phase.
+
+---
+
+# 60. DEFINITION OF DONE
+
+A feature is not complete merely because the code compiles.
+
+A feature is complete when:
+
+* implementation exists;
+* required permissions are handled;
+* error states are handled;
+* Android lifecycle is handled;
+* user experience is implemented;
+* security is considered;
+* feature works on a real Android device;
+* existing functionality still works;
+* documentation is updated;
+* build succeeds.
+
+---
+
+# 61. FINAL AI INSTRUCTION
+
+Every AI coding agent working on JARVIS MUST remember:
+
+**JARVIS is an Android AI agent, not a chatbot.**
+
+The project prioritizes:
+
+```
+Voice
+↓
+AI reasoning
+↓
+Tool calling
+↓
+Android control
+↓
+Observation
+↓
+Verification
+↓
+Natural response
+```
+
+The ultimate goal is to make JARVIS capable of performing complex real-world Android tasks through natural language while remaining secure, modular, reliable, and transparent.
+
+When implementing new functionality:
+
+1. Read this README.
+2. Inspect the current code.
+3. Preserve existing features.
+4. Use native Android capabilities when appropriate.
+5. Add the feature as a modular tool/service.
+6. Handle permissions correctly.
+7. Verify actions.
+8. Handle failures.
+9. Test on a real Android device.
+10. Update documentation when architecture or functionality changes.
+
+**Never forget the product vision.**
+
+**Never silently remove existing capabilities.**
+
+**Never place private API keys inside the APK.**
+
+**Never pretend an action succeeded when it did not.**
+
+**Never implement financial transactions without the required confirmation and security architecture.**
+
+The objective is to build a highly capable, extensible, real Android AI assistant that can act on behalf of its user through natural voice and text commands.
