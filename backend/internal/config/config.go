@@ -76,13 +76,17 @@ func Load() (Config, error) {
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("JARVIS_DATABASE_URL (or DATABASE_URL) must be set")
 	}
-	if cfg.OpenAIKey == "" && cfg.Environment == "production" {
-		return Config{}, errors.New("JARVIS_OPENAI_API_KEY must be set in production")
-	}
+	// A missing provider key is not fatal: the server still serves accounts, the
+	// operator panel and health checks, and the assistant endpoints answer 502
+	// "provider unavailable" honestly. That makes a staged install possible —
+	// stand the server up, add the key when you have it. main() logs a warning.
 	return cfg, nil
 }
 
 func (c Config) IsProduction() bool { return strings.EqualFold(c.Environment, "production") }
+
+// AIConfigured reports whether assistant requests can be served at all.
+func (c Config) AIConfigured() bool { return c.OpenAIKey != "" }
 
 // listenAddr honours PORT, which most hosted platforms set for you.
 func listenAddr() string {

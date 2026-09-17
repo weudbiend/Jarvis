@@ -39,6 +39,10 @@ func run() error {
 
 	logger := logging.New(cfg.Environment)
 	logger.Info("starting jarvis backend", slog.String("config", cfg.String()))
+	if !cfg.AIConfigured() {
+		logger.Warn("no AI provider key is set: accounts, the operator panel and health checks work, " +
+			"but assistant requests will be refused with 502 until JARVIS_OPENAI_API_KEY is configured")
+	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

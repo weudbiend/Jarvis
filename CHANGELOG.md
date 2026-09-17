@@ -4,6 +4,20 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — staged install
+
+**Why:** setting a server up happens in stages — get it running, add the domain,
+add the AI key — but the server refused to start without a provider key, so the
+first stage was impossible.
+
+### Changed
+
+- A missing `JARVIS_OPENAI_API_KEY` is now a startup warning, not a fatal error.
+  Accounts, the operator panel and the health check work; assistant requests
+  answer 502 "provider unavailable", which they already did honestly when the
+  provider was unreachable. The installer accepts an empty answer and says what
+  it means.
+
 ## Unreleased — private repository access
 
 **Why:** the repository is private, so the server could not clone it at all —

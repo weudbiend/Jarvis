@@ -59,7 +59,9 @@ services:
       JARVIS_DATABASE_URL: postgres://jarvis:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/jarvis?sslmode=disable
       JARVIS_REDIS_URL: redis://redis:6379/0
       JARVIS_JWT_SECRET: ${JARVIS_JWT_SECRET:?set JARVIS_JWT_SECRET}
-      JARVIS_OPENAI_API_KEY: ${JARVIS_OPENAI_API_KEY:?set JARVIS_OPENAI_API_KEY}
+      # Optional at install time: without it the server runs and the panel works,
+      # and assistant requests answer 502 until it is set.
+      JARVIS_OPENAI_API_KEY: ${JARVIS_OPENAI_API_KEY:-}
       JARVIS_ADMIN_USERNAME: ${JARVIS_ADMIN_USERNAME:-}
       JARVIS_ADMIN_PASSWORD: ${JARVIS_ADMIN_PASSWORD:-}
       JARVIS_DOWNLOAD_URL: ${JARVIS_DOWNLOAD_URL:-}

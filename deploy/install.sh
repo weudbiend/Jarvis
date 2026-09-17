@@ -102,14 +102,23 @@ ask() {
 }
 
 ask_secret() {
-	local __name="$1" __prompt="$2" __value=""
+	# ask_secret <variable> <prompt> [optional]
+	local __name="$1" __prompt="$2" __optional="${3:-}" __value=""
 	__value="${!__name:-}"
 	[[ -n "$__value" ]] && return
-	[[ -t 0 ]] || die "$__name must be set when running non-interactively."
-	while [[ -z "$__value" ]]; do
+	if [[ ! -t 0 ]]; then
+		[[ -n "$__optional" ]] || die "$__name must be set when running non-interactively."
+		return
+	fi
+	if [[ -n "$__optional" ]]; then
 		read -r -s -p "    $__prompt: " __value
 		printf '\n'
-	done
+	else
+		while [[ -z "$__value" ]]; do
+			read -r -s -p "    $__prompt: " __value
+			printf '\n'
+		done
+	fi
 	printf -v "$__name" '%s' "$__value"
 }
 
@@ -211,8 +220,16 @@ proxy)
 	;;
 esac
 
-ask_secret JARVIS_OPENAI_API_KEY "OpenAI API key (sk-...)"
-[[ "$JARVIS_OPENAI_API_KEY" == sk-* ]] || warn "That key does not start with sk- — continuing anyway."
+# Optional: the server is useful before the AI key exists — accounts, the panel
+# and the health check all work, and assistant calls answer 502 until it is set.
+ask_secret JARVIS_OPENAI_API_KEY "OpenAI API key (sk-... , or press Enter to add it later)" optional
+if [[ -z "${JARVIS_OPENAI_API_KEY:-}" ]]; then
+	JARVIS_OPENAI_API_KEY=""
+	warn "No AI key yet. Everything else will run; assistant requests will answer 502."
+	warn "Add it later:  nano $ENV_FILE  then  jarvis-update"
+elif [[ "$JARVIS_OPENAI_API_KEY" != sk-* ]]; then
+	warn "That key does not start with sk- — continuing anyway."
+fi
 
 # ------------------------------------------------------------ packages ------
 
