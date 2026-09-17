@@ -40,6 +40,38 @@ BIND_PORT="$(sed -n 's/^JARVIS_BIND_PORT=//p' "$ENV_FILE" | head -1)"
 
 PUBLIC_IP="$(curl -fsS --max-time 10 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
 
+# Nothing can be done until the name exists, so say exactly what to create and
+# where — the nameservers of the parent zone name the provider to log into.
+explain_missing_dns() {
+	local label="${DOMAIN%%.*}" zone="${DOMAIN#*.}"
+	printf '\n'
+	warn "$DOMAIN does not exist in DNS yet. Nothing is broken — it just has to be created."
+	printf '\n    %sCreate this one record where %s is managed:%s\n\n' "$BOLD" "$zone" "$RESET"
+	printf '        Type   %sA%s\n' "$BOLD" "$RESET"
+	printf '        Name   %s%s%s        (some panels want the full %s)\n' "$BOLD" "$label" "$RESET" "$DOMAIN"
+	printf '        Value  %s%s%s\n' "$BOLD" "$PUBLIC_IP" "$RESET"
+	printf '        TTL    leave the default\n\n'
+	info "Add it — change nothing else. Existing records for $zone keep working."
+
+	local nameservers=""
+	if command -v dig >/dev/null 2>&1; then
+		nameservers="$(dig +short NS "$zone" 2>/dev/null | tr '\n' ' ')"
+	elif command -v host >/dev/null 2>&1; then
+		nameservers="$(host -t NS "$zone" 2>/dev/null | awk '/name server/ {print $NF}' | tr '\n' ' ')"
+	fi
+	if [[ -n "$nameservers" ]]; then
+		printf '\n'
+		info "$zone is served by: ${BOLD}${nameservers}${RESET}"
+		info "That is the DNS provider whose panel holds the records."
+	else
+		printf '\n'
+		info "To find out who manages the DNS:  apt-get install -y dnsutils && dig +short NS $zone"
+	fi
+
+	printf '\n    Then run this again:\n\n        bash deploy/add-domain.sh %s\n\n' "$DOMAIN"
+	exit 1
+}
+
 # ------------------------------------------------------------------- DNS ----
 
 if [[ -n "$DUCKDNS_TOKEN" ]]; then
@@ -59,8 +91,11 @@ for attempt in $(seq 1 30); do
 		break
 	fi
 	if [[ $attempt -eq 30 ]]; then
-		[[ -n "$resolved" ]] && die "$DOMAIN points at $resolved, not $PUBLIC_IP."
-		die "$DOMAIN does not resolve yet. Wait a few minutes and run this again."
+		if [[ -n "$resolved" ]]; then
+			warn "$DOMAIN points at $resolved, but this server is $PUBLIC_IP."
+			die "Change that A record to $PUBLIC_IP, then run this again."
+		fi
+		explain_missing_dns
 	fi
 	sleep 4
 done
