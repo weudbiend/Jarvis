@@ -4,6 +4,10 @@ The APK refuses a non-HTTPS backend outside local development, so the server
 needs a real certificate before the app can talk to it (README §72, master
 instruction §33).
 
+> **Already running other projects on that server?** Read
+> [`EXISTING_SERVER.md`](EXISTING_SERVER.md) instead: it covers surveying what is
+> there first and installing alongside it without taking ports 80 and 443.
+
 Two routes:
 
 * **You already rent a VPS** (Contabo, Hetzner, Oracle…) → **Route B**. One

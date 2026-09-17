@@ -76,6 +76,8 @@ that document's:
 | Operator panel (login, overview, per-user spend, credential editing) | IMPLEMENTED · UNIT-TESTED | 11 tests: auth, CSRF, session forgery and expiry, credential change, chart. Never opened in a browser. |
 | Public download page | IMPLEMENTED · UNTESTED | Served at `/`; the download URL comes from `JARVIS_DOWNLOAD_URL`. |
 | Deployment with automatic HTTPS | IMPLEMENTED · UNTESTED | Caddy + compose for a VPS, `fly.toml` for Fly.io. Never deployed from here. |
+| Server survey (`survey.sh`) | IMPLEMENTED · PARTIALLY TESTED | Run against this container: real ports, Docker, certificates, free-port suggestion. Never run on a server with nginx and Let's Encrypt. |
+| Install alongside existing projects (proxy mode) | IMPLEMENTED · PARTIALLY TESTED | All three modes exercised with stubbed tools. No real reverse proxy has forwarded to it. |
 | One-command VPS installer | IMPLEMENTED · PARTIALLY TESTED | Run twice against stubbed `docker`/`apt-get`/`ufw`/`curl`: clone, secrets, mode detection, idempotent re-run. Never run on a real VPS. |
 | HTTPS without a domain (IP + own CA) | IMPLEMENTED · UNTESTED | `Caddyfile.ip` plus an APK built with `JARVIS_ALLOW_USER_CA=true`. No certificate has been issued or installed on a phone. |
 

@@ -4,6 +4,47 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — installing next to other projects
+
+**Why:** the deployment assumed an empty server. On a VPS that already serves
+sites, the compose file would have bound ports 80 and 443 and taken them from a
+running nginx, and the installer would have enabled a dormant `ufw` — closing
+every port the other projects use. Both were real ways to break someone's
+working server.
+
+### Fixed
+
+- **Caddy moved behind a compose profile.** Without `--profile standalone` the
+  stack claims no public port at all. The backend binds `127.0.0.1:<port>`;
+  PostgreSQL and Redis keep no port mapping and stay on the private network.
+- **The installer never enables a firewall.** It adds rules only when `ufw` is
+  already active, and when it finds `ufw` installed but inactive it says why it
+  is leaving it alone.
+
+### Added
+
+- **`deploy/survey.sh`** — a read-only audit to run before installing anything:
+  listening ports and their processes, who owns 80/443, Docker containers and
+  their bindings, existing Let's Encrypt certificates and expiry dates,
+  nginx/Apache sites, firewall state, and free ports to use. It changes nothing.
+- **Proxy mode.** When 80/443 are busy the installer detects it, picks a free
+  loopback port, skips ACME and DuckDNS entirely, and prints the nginx (or
+  Apache) server block plus the `certbot` command so the existing ACME client —
+  not a second one — issues the certificate. Without a way to check ports at all,
+  it assumes they are taken rather than risk a conflict.
+- **`docs/EXISTING_SERVER.md`** — the whole path from a Termux SSH session:
+  survey, install, verify the port is not publicly reachable, add the vhost,
+  certbot, day-to-day commands, complete removal, and troubleshooting.
+
+### Tests performed
+
+- The installer was run end to end in all three modes against stubbed
+  `ss`/`docker`/`apt-get`/`ufw`/`curl`: with nginx holding 80/443 it chose proxy
+  mode, picked 8100, left the firewall alone and emitted the nginx recipe; with
+  the ports free it used `--profile standalone`; with no port-checking tool
+  available at all it fell back to proxy mode. `survey.sh` was run against this
+  container and reported its real ports, Docker version and free ports.
+
 ## Unreleased — HTTPS without a domain
 
 **Why:** an APK cannot talk to a plain-HTTP backend — Android has blocked

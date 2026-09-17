@@ -2,9 +2,14 @@
 #
 # One-command install of the JARVIS backend on a fresh Debian/Ubuntu VPS.
 #
-# Works with or without a domain name: answer the first question with a domain
-# (myjarvis.duckdns.org) or with this server's IP address, and the script picks
-# the right certificate strategy.
+# Safe to run on a server that already hosts something else: if ports 80 and 443
+# are taken, it installs in proxy mode and claims no public port at all.
+#
+# Run deploy/survey.sh first to see what is already there.
+#
+# Works with or without a domain name: answer with a domain
+# (myjarvis.duckdns.org), with this server's IP address, or with nothing at all
+# in proxy mode.
 #
 # Interactive (it asks for the address, the email and the API key):
 #
@@ -102,37 +107,95 @@ printf '%s' "$RESET"
 PUBLIC_IP="$(curl -fsS --max-time 10 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
 info "This machine looks like ${BOLD}${PUBLIC_IP}${RESET}"
 
+step "Looking at what is already running"
+
+# One line per listening TCP port, so nothing existing gets trampled.
+port_taken() {
+	local port="$1"
+	if command -v ss >/dev/null 2>&1; then
+		ss -tlnH "sport = :$port" 2>/dev/null | grep -q .
+	elif command -v netstat >/dev/null 2>&1; then
+		netstat -tln 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$port$"
+	else
+		# Without a way to check, assume it is taken: refusing to start is much
+		# better than breaking a site that is already serving traffic.
+		return 0
+	fi
+}
+
+port_owner() {
+	command -v ss >/dev/null 2>&1 || { echo "?"; return; }
+	ss -tlnpH "sport = :$1" 2>/dev/null | grep -oE 'users:\(\("[^"]+' | head -1 | cut -d'"' -f2
+}
+
+web_conflict=false
+for port in 80 443; do
+	if port_taken "$port"; then
+		web_conflict=true
+		warn "port $port is already used by $(port_owner "$port")"
+	fi
+done
+
+if [[ -z "${JARVIS_MODE:-}" ]]; then
+	if $web_conflict; then
+		JARVIS_MODE="proxy"
+		ok "installing in proxy mode: JARVIS will not touch ports 80 or 443"
+	else
+		JARVIS_MODE="standalone"
+		ok "ports 80 and 443 are free: JARVIS can serve HTTPS itself"
+	fi
+fi
+
 step "Configuration"
-info "Give a domain name for a publicly trusted certificate,"
-info "or this server's IP address to run without a domain at all."
-ask JARVIS_SITE_ADDRESS "Domain or IP address" "$PUBLIC_IP"
 
-# An address that is all digits and dots is an IP, and public CAs will not issue
-# an ordinary certificate for one — so Caddy signs it with its own CA instead.
-if [[ "$JARVIS_SITE_ADDRESS" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-	TLS_MODE="ip"
-	CADDYFILE="Caddyfile.ip"
-	ok "no domain: Caddy will issue the certificate from its own CA"
-elif [[ "$JARVIS_SITE_ADDRESS" == *.* ]]; then
-	TLS_MODE="domain"
+case "$JARVIS_MODE" in
+proxy)
+	# Behind an existing web server: no Caddy, no ACME, no public port.
+	COMPOSE_PROFILE=""
 	CADDYFILE="Caddyfile"
-	ok "domain: Caddy will get a Let's Encrypt certificate"
-else
-	die "\"$JARVIS_SITE_ADDRESS\" is neither a domain nor an IP address."
-fi
-
-if [[ "$TLS_MODE" == "domain" ]]; then
-	ask JARVIS_ACME_EMAIL "Email for Let'\''s Encrypt expiry warnings"
-else
+	TLS_MODE="proxy"
+	if [[ -z "${JARVIS_BIND_PORT:-}" ]]; then
+		for candidate in $(seq 8100 8199); do
+			port_taken "$candidate" || { JARVIS_BIND_PORT="$candidate"; break; }
+		done
+	fi
+	[[ -n "${JARVIS_BIND_PORT:-}" ]] || die "No free port found in 8100-8199. Set JARVIS_BIND_PORT yourself."
+	port_taken "$JARVIS_BIND_PORT" && die "Port $JARVIS_BIND_PORT is already in use."
+	ok "the backend will listen on 127.0.0.1:$JARVIS_BIND_PORT"
+	info "Your existing web server forwards a hostname to it when you are ready."
+	ask JARVIS_SITE_ADDRESS "Hostname you will point at it later (Enter to decide later)" "localhost:$JARVIS_BIND_PORT"
 	JARVIS_ACME_EMAIL="${JARVIS_ACME_EMAIL:-}"
-fi
-ask_secret JARVIS_OPENAI_API_KEY "OpenAI API key (sk-...)"
-if [[ "$TLS_MODE" == "domain" ]]; then
-	ask DUCKDNS_TOKEN "DuckDNS token — press Enter to skip if the DNS is already set" "skip"
-else
 	DUCKDNS_TOKEN="skip"
-fi
+	;;
 
+*)
+	info "Give a domain name for a publicly trusted certificate,"
+	info "or this server's IP address to run without a domain at all."
+	ask JARVIS_SITE_ADDRESS "Domain or IP address" "$PUBLIC_IP"
+	COMPOSE_PROFILE="--profile standalone"
+	JARVIS_BIND_PORT="${JARVIS_BIND_PORT:-8100}"
+
+	# An address that is all digits and dots is an IP, and public CAs will not
+	# issue an ordinary certificate for one — so Caddy signs it with its own CA.
+	if [[ "$JARVIS_SITE_ADDRESS" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		TLS_MODE="ip"
+		CADDYFILE="Caddyfile.ip"
+		ok "no domain: Caddy will issue the certificate from its own CA"
+	elif [[ "$JARVIS_SITE_ADDRESS" == *.* ]]; then
+		TLS_MODE="domain"
+		CADDYFILE="Caddyfile"
+		ok "domain: Caddy will get a Let's Encrypt certificate"
+		ask JARVIS_ACME_EMAIL "Email for Let's Encrypt expiry warnings"
+		ask DUCKDNS_TOKEN "DuckDNS token — press Enter to skip if the DNS is already set" "skip"
+	else
+		die "\"$JARVIS_SITE_ADDRESS\" is neither a domain nor an IP address."
+	fi
+	JARVIS_ACME_EMAIL="${JARVIS_ACME_EMAIL:-}"
+	DUCKDNS_TOKEN="${DUCKDNS_TOKEN:-skip}"
+	;;
+esac
+
+ask_secret JARVIS_OPENAI_API_KEY "OpenAI API key (sk-...)"
 [[ "$JARVIS_OPENAI_API_KEY" == sk-* ]] || warn "That key does not start with sk- — continuing anyway."
 
 # ------------------------------------------------------------ packages ------
@@ -157,18 +220,28 @@ systemctl enable --now docker >/dev/null 2>&1 || true
 # ------------------------------------------------------------- firewall -----
 
 step "Firewall"
-ufw allow OpenSSH >/dev/null 2>&1 || ufw allow 22/tcp >/dev/null
-ufw allow 80/tcp  >/dev/null
-ufw allow 443/tcp >/dev/null
-if ! ufw status | grep -q "Status: active"; then
-	# --force so it does not ask a question that would cut the SSH session.
-	ufw --force enable >/dev/null
+if ! command -v ufw >/dev/null 2>&1; then
+	info "ufw is not installed — leaving the firewall alone."
+elif ufw status 2>/dev/null | grep -q "Status: active"; then
+	# Only add what this install needs. Enabling or reordering rules on a live
+	# server is how other people's projects go dark.
+	ufw allow 22/tcp >/dev/null 2>&1 || true
+	if [[ "$TLS_MODE" != "proxy" ]]; then
+		ufw allow 80/tcp  >/dev/null 2>&1 || true
+		ufw allow 443/tcp >/dev/null 2>&1 || true
+		ok "allowed 22, 80 and 443 in the existing firewall"
+	else
+		ok "no new ports needed: the backend listens on 127.0.0.1 only"
+	fi
+else
+	warn "ufw is installed but inactive. Not enabling it: switching a firewall on"
+	warn "would close every port that is not explicitly allowed, including the"
+	warn "ones your other projects use. Turn it on yourself once you have listed them."
 fi
-ok "22, 80 and 443 are open"
 
 # --------------------------------------------------------------- DNS --------
 
-if [[ "$DUCKDNS_TOKEN" != "skip" && -n "$DUCKDNS_TOKEN" ]]; then
+if [[ "$TLS_MODE" != "proxy" && "$DUCKDNS_TOKEN" != "skip" && -n "$DUCKDNS_TOKEN" ]]; then
 	step "Pointing DuckDNS at this server"
 	subdomain="${JARVIS_SITE_ADDRESS%%.duckdns.org}"
 	response="$(curl -fsS --max-time 15 \
@@ -184,13 +257,13 @@ if [[ "$TLS_MODE" == "domain" ]]; then
 	step "Checking DNS"
 	resolved="$(getent hosts "$JARVIS_SITE_ADDRESS" | awk '{print $1}' | head -1 || true)"
 	if [[ -z "$resolved" ]]; then
-		warn "$JARVIS_SITE_ADDRESS does not resolve yet. Let'\''s Encrypt will fail until it does."
+		warn "$JARVIS_SITE_ADDRESS does not resolve yet. Let's Encrypt will fail until it does."
 	elif [[ "$resolved" != "$PUBLIC_IP" ]]; then
 		warn "$JARVIS_SITE_ADDRESS resolves to $resolved, not $PUBLIC_IP. Fix the DNS record first."
 	else
 		ok "$JARVIS_SITE_ADDRESS resolves to this machine"
 	fi
-elif [[ "$JARVIS_SITE_ADDRESS" != "$PUBLIC_IP" ]]; then
+elif [[ "$TLS_MODE" == "ip" && "$JARVIS_SITE_ADDRESS" != "$PUBLIC_IP" ]]; then
 	warn "You gave $JARVIS_SITE_ADDRESS but this machine looks like $PUBLIC_IP."
 	warn "The certificate is issued for the address you gave — make sure it is the right one."
 fi
@@ -250,6 +323,11 @@ JARVIS_SITE_ADDRESS=$JARVIS_SITE_ADDRESS
 JARVIS_CADDYFILE=$CADDYFILE
 JARVIS_ACME_EMAIL=$JARVIS_ACME_EMAIL
 
+# proxy = behind an existing web server; standalone/ip = JARVIS owns 80/443.
+JARVIS_MODE=$JARVIS_MODE
+# Loopback-only port the reverse proxy forwards to.
+JARVIS_BIND_PORT=$JARVIS_BIND_PORT
+
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 JARVIS_JWT_SECRET=$JARVIS_JWT_SECRET
 JARVIS_OPENAI_API_KEY=$JARVIS_OPENAI_API_KEY
@@ -272,17 +350,22 @@ ok "wrote $ENV_FILE (readable only by root)"
 
 step "Building and starting"
 info "the first build compiles the Go server — two to five minutes"
-docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --build
+# shellcheck disable=SC2086 # the profile flag is intentionally unquoted/empty
+docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" $COMPOSE_PROFILE up -d --build
 
-step "Waiting for the certificate"
-health_url="https://$JARVIS_SITE_ADDRESS/health"
-# In IP mode the certificate comes from Caddy'\''s own CA, which this machine does
+step "Waiting for the server"
+if [[ "$TLS_MODE" == "proxy" ]]; then
+	health_url="http://127.0.0.1:$JARVIS_BIND_PORT/health"
+else
+	health_url="https://$JARVIS_SITE_ADDRESS/health"
+fi
+# In IP mode the certificate comes from Caddy's own CA, which this machine does
 # not trust either — so the check allows it explicitly rather than pretending.
 curl_opts=(-fsS --max-time 8)
 [[ "$TLS_MODE" == "ip" ]] && curl_opts+=(-k)
 for attempt in $(seq 1 30); do
 	if curl "${curl_opts[@]}" "$health_url" >/dev/null 2>&1; then
-		ok "HTTPS is live"
+		ok "the backend answers at $health_url"
 		break
 	fi
 	if [[ $attempt -eq 30 ]]; then
@@ -312,19 +395,31 @@ fi
 # ---------------------------------------------------------------- summary ---
 
 printf '\n%s%s\n' "$GREEN$BOLD" "JARVIS backend is installed.$RESET"
-cat <<SUMMARY
+if [[ "$TLS_MODE" == "proxy" ]]; then
+	cat <<SUMMARY
+
+    Listening on   ${BOLD}127.0.0.1:$JARVIS_BIND_PORT${RESET}  (not reachable from outside — by design)
+    Health check   ${BOLD}curl http://127.0.0.1:$JARVIS_BIND_PORT/health${RESET}
+
+    Your other projects were not touched: no port was taken, no firewall rule
+    changed, no certificate re-issued.
+
+SUMMARY
+else
+	cat <<SUMMARY
 
     API base URL   ${BOLD}https://$JARVIS_SITE_ADDRESS/${RESET}
     Admin panel    ${BOLD}https://$JARVIS_SITE_ADDRESS/admin${RESET}
     Download page  ${BOLD}https://$JARVIS_SITE_ADDRESS/${RESET}
 
 SUMMARY
+fi
 
 if [[ "$TLS_MODE" == "ip" ]]; then
 	cat <<IPMODE
     ${YELLOW}${BOLD}No domain: two extra steps, once.${RESET}
 
-    The certificate is signed by this server'\''s own authority, so the phone has
+    The certificate is signed by this server's own authority, so the phone has
     to be told to trust it. Nothing here is a secret — a CA certificate contains
     no private key.
 
@@ -363,6 +458,38 @@ CREDS
 else
 	info "Admin credentials were kept from the previous run (see $ENV_FILE)."
 	printf '\n'
+fi
+
+if [[ "$TLS_MODE" == "proxy" ]]; then
+	cat <<PROXYNEXT
+    ${YELLOW}${BOLD}Next: give it a hostname through the web server you already run.${RESET}
+
+    With nginx — create /etc/nginx/sites-available/jarvis with:
+
+        server {
+            listen 80;
+            server_name jarvis.example.com;
+
+            location / {
+                proxy_pass         http://127.0.0.1:$JARVIS_BIND_PORT;
+                proxy_set_header   Host              \$host;
+                proxy_set_header   X-Real-IP         \$remote_addr;
+                proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
+                proxy_set_header   X-Forwarded-Proto \$scheme;
+                proxy_read_timeout 120s;
+            }
+        }
+
+    then:
+
+        ln -s /etc/nginx/sites-available/jarvis /etc/nginx/sites-enabled/
+        nginx -t && systemctl reload nginx
+        certbot --nginx -d jarvis.example.com
+
+    certbot rewrites that block for HTTPS and renews it alongside your existing
+    certificates — one ACME client, no conflict.
+
+PROXYNEXT
 fi
 
 cat <<NEXT
