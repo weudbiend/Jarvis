@@ -267,14 +267,36 @@ docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d >/dev/null
 ok "restarted with JARVIS_SITE_ADDRESS=$DOMAIN"
 
 step "Checking"
+
+# Two different questions, and conflating them sends you hunting the wrong bug:
+#
+#   1. Does nginx serve this name over TLS and reach the backend? Forcing the
+#      connection to 127.0.0.1 answers that without leaving the machine.
+#   2. Is it reachable from the internet? A server often cannot connect to its
+#      own public address (no NAT hairpin), so a failure here means little.
+served=false
 for attempt in $(seq 1 10); do
-	if curl -fsS --max-time 8 "https://$DOMAIN/health" >/dev/null 2>&1; then
-		ok "https://$DOMAIN/health answers"
+	if curl -fsS --max-time 8 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/health" >/dev/null 2>&1; then
+		served=true
 		break
 	fi
-	[[ $attempt -eq 10 ]] && warn "https://$DOMAIN/health did not answer yet — try again in a minute."
 	sleep 3
 done
+
+if $served; then
+	ok "nginx serves https://$DOMAIN and reaches the backend"
+	if curl -fsS --max-time 8 "https://$DOMAIN/health" >/dev/null 2>&1; then
+		ok "reachable from the internet too"
+	else
+		info "This machine could not reach its own public address, which is normal"
+		info "on many hosts. Open https://$DOMAIN/health from your phone to confirm."
+	fi
+else
+	warn "nginx is not serving $DOMAIN over TLS yet. Look at:"
+	printf '        nginx -T 2>/dev/null | grep -A5 "server_name %s"\n' "$DOMAIN"
+	printf '        curl -v --resolve %s:443:127.0.0.1 https://%s/health\n' "$DOMAIN" "$DOMAIN"
+	printf '        docker compose -f %s --env-file %s logs --tail 30 jarvis-server\n\n' "$COMPOSE_FILE" "$ENV_FILE"
+fi
 
 printf '\n%s%sDone.%s\n\n' "$GREEN" "$BOLD" "$RESET"
 cat <<SUMMARY
