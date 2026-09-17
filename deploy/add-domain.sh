@@ -19,6 +19,8 @@ readonly ENV_FILE="$INSTALL_DIR/deploy/.env"
 readonly COMPOSE_FILE="$INSTALL_DIR/deploy/docker-compose.prod.yml"
 readonly SITE_FILE="/etc/nginx/sites-available/jarvis"
 readonly SITE_LINK="/etc/nginx/sites-enabled/jarvis"
+readonly WEBROOT="/var/www/jarvis-acme"
+readonly ROLLBACK_FILE="/tmp/jarvis-nginx-rollback.conf"
 
 readonly BOLD=$'\033[1m' CYAN=$'\033[36m' GREEN=$'\033[32m' YELLOW=$'\033[33m' RED=$'\033[31m' RESET=$'\033[0m'
 step() { printf '\n%s==> %s%s\n' "$CYAN$BOLD" "$*" "$RESET"; }
@@ -122,14 +124,67 @@ if [[ -e "$SITE_FILE" ]]; then
 	info "kept a backup of the previous jarvis site file"
 fi
 
-cat > "$SITE_FILE" <<CONF
+# Phase 1: HTTP only, with the ACME challenge path. The certificate cannot exist
+# before the name is served, so this has to come first.
+write_http_site() {
+	cat > "$SITE_FILE" <<CONF
 # JARVIS backend. Added by deploy/add-domain.sh — other sites are untouched.
 server {
     listen 80;
     listen [::]:80;
     server_name $DOMAIN;
 
-    # Uploaded screenshots for the vision fallback are the largest request.
+    location /.well-known/acme-challenge/ {
+        root $WEBROOT;
+    }
+
+    location / {
+        proxy_pass         http://127.0.0.1:$BIND_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              \$host;
+        proxy_set_header   X-Real-IP         \$remote_addr;
+        proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 120s;
+    }
+}
+CONF
+}
+
+# Phase 2: once the certificate exists, serve HTTPS and send HTTP to it. The
+# challenge path stays on port 80 so renewals keep working unattended.
+write_https_site() {
+	local extra=""
+	[[ -f /etc/letsencrypt/options-ssl-nginx.conf ]] &&
+		extra+="    include /etc/letsencrypt/options-ssl-nginx.conf;"$'\n'
+	[[ -f /etc/letsencrypt/ssl-dhparams.pem ]] &&
+		extra+="    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;"$'\n'
+
+	cat > "$SITE_FILE" <<CONF
+# JARVIS backend. Added by deploy/add-domain.sh — other sites are untouched.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $DOMAIN;
+
+    location /.well-known/acme-challenge/ {
+        root $WEBROOT;
+    }
+
+    location / {
+        return 301 https://\$host\$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name $DOMAIN;
+
+    ssl_certificate     /etc/letsencrypt/live/$DOMAIN/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/$DOMAIN/privkey.pem;
+$extra
+    # A screenshot for the vision fallback is the largest request the app makes.
     client_max_body_size 12m;
 
     location / {
@@ -143,14 +198,28 @@ server {
     }
 }
 CONF
-ln -sfn "$SITE_FILE" "$SITE_LINK"
+}
 
-if ! nginx -t 2>/tmp/nginx-test.log; then
-	rm -f "$SITE_LINK" "$SITE_FILE"
-	cat /tmp/nginx-test.log >&2
-	die "nginx rejected the new site. It has been removed; nothing changed."
-fi
-systemctl reload nginx
+# Apply a config, and put the previous one back if nginx rejects it.
+apply_site() {
+	local description="$1"
+	if ! nginx -t 2>/tmp/nginx-test.log; then
+		cat /tmp/nginx-test.log >&2
+		if [[ -f "$ROLLBACK_FILE" ]]; then
+			cp "$ROLLBACK_FILE" "$SITE_FILE"
+			nginx -t >/dev/null 2>&1 && systemctl reload nginx
+			die "nginx rejected $description. The previous configuration is back in place."
+		fi
+		rm -f "$SITE_LINK" "$SITE_FILE"
+		die "nginx rejected $description. It has been removed; nothing changed."
+	fi
+	systemctl reload nginx
+}
+
+mkdir -p "$WEBROOT/.well-known/acme-challenge"
+write_http_site
+ln -sfn "$SITE_FILE" "$SITE_LINK"
+apply_site "the new site"
 ok "nginx is serving $DOMAIN on port 80"
 
 # ----------------------------------------------------------- certificate ----
@@ -159,23 +228,34 @@ step "Getting the certificate"
 if ! command -v certbot >/dev/null 2>&1; then
 	info "installing certbot"
 	apt-get update -qq
-	apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
+	apt-get install -y -qq certbot >/dev/null
 fi
 
+# webroot rather than --nginx: it needs no plugin, works with a certbot
+# installed from apt or from snap, and leaves the nginx configuration to us
+# rather than letting a plugin rewrite a file on a server full of other sites.
 email="$(sed -n 's/^JARVIS_ACME_EMAIL=//p' "$ENV_FILE" | head -1)"
-certbot_args=(--nginx -d "$DOMAIN" --redirect --non-interactive --agree-tos)
+certbot_args=(certonly --webroot -w "$WEBROOT" -d "$DOMAIN"
+	--non-interactive --agree-tos --keep-until-expiring)
 if [[ -n "$email" ]]; then
 	certbot_args+=(-m "$email")
-fi
-
-if certbot "${certbot_args[@]}"; then
-	ok "HTTPS is live for $DOMAIN"
 else
-	warn "Automatic issuance failed. Running certbot interactively so it can ask:"
-	certbot --nginx -d "$DOMAIN" --redirect || die "certbot could not issue a certificate."
+	certbot_args+=(--register-unsafely-without-email)
 fi
 
-# -------------------------------------------------------------- the app -----
+if ! certbot "${certbot_args[@]}"; then
+	warn "certbot could not issue a certificate for $DOMAIN."
+	warn "The site still answers on http://$DOMAIN — nothing was broken."
+	warn "Most common causes: port 80 unreachable from outside, or DNS not settled."
+	die "Fix that and run this again."
+fi
+ok "certificate issued"
+
+step "Switching the site to HTTPS"
+cp "$SITE_FILE" "$ROLLBACK_FILE"
+write_https_site
+apply_site "the HTTPS configuration"
+ok "https://$DOMAIN is live"
 
 step "Telling JARVIS its address"
 if grep -q '^JARVIS_SITE_ADDRESS=' "$ENV_FILE"; then
