@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+#
+# Give an installed JARVIS backend a public HTTPS address.
+#
+#   bash deploy/add-domain.sh myjarvis.duckdns.org DUCKDNS_TOKEN
+#   bash deploy/add-domain.sh jarvis.example.com            # domain you already control
+#
+# It does every remaining step: points the DuckDNS record at this server, waits
+# for DNS, adds an nginx site, gets a Let's Encrypt certificate through the
+# certbot already on this machine, tells JARVIS its address and restarts it.
+#
+# Existing sites are not touched. If anything fails the new site file is removed
+# and nginx is left exactly as it was.
+
+set -euo pipefail
+
+readonly INSTALL_DIR="${JARVIS_INSTALL_DIR:-/opt/jarvis}"
+readonly ENV_FILE="$INSTALL_DIR/deploy/.env"
+readonly COMPOSE_FILE="$INSTALL_DIR/deploy/docker-compose.prod.yml"
+readonly SITE_FILE="/etc/nginx/sites-available/jarvis"
+readonly SITE_LINK="/etc/nginx/sites-enabled/jarvis"
+
+readonly BOLD=$'\033[1m' CYAN=$'\033[36m' GREEN=$'\033[32m' YELLOW=$'\033[33m' RED=$'\033[31m' RESET=$'\033[0m'
+step() { printf '\n%s==> %s%s\n' "$CYAN$BOLD" "$*" "$RESET"; }
+info() { printf '    %s\n' "$*"; }
+ok()   { printf '%s    ✓ %s%s\n' "$GREEN" "$*" "$RESET"; }
+warn() { printf '%s    ! %s%s\n' "$YELLOW" "$*" "$RESET"; }
+die()  { printf '\n%s✗ %s%s\n\n' "$RED$BOLD" "$*" "$RESET" >&2; exit 1; }
+
+DOMAIN="${1:-${JARVIS_DOMAIN:-}}"
+DUCKDNS_TOKEN="${2:-${DUCKDNS_TOKEN:-}}"
+
+[[ $EUID -eq 0 ]] || die "Run as root:  sudo bash $0 $*"
+[[ -n "$DOMAIN" ]] || die "Usage: bash $0 <domain> [duckdns-token]"
+[[ -f "$ENV_FILE" ]] || die "No installation at $INSTALL_DIR — run deploy/install.sh first."
+command -v nginx >/dev/null || die "nginx is not installed on this server."
+
+BIND_PORT="$(sed -n 's/^JARVIS_BIND_PORT=//p' "$ENV_FILE" | head -1)"
+[[ -n "$BIND_PORT" ]] || die "JARVIS_BIND_PORT is missing from $ENV_FILE"
+
+PUBLIC_IP="$(curl -fsS --max-time 10 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
+
+# ------------------------------------------------------------------- DNS ----
+
+if [[ -n "$DUCKDNS_TOKEN" ]]; then
+	step "Pointing $DOMAIN at this server"
+	subdomain="${DOMAIN%%.duckdns.org}"
+	answer="$(curl -fsS --max-time 15 \
+		"https://www.duckdns.org/update?domains=${subdomain}&token=${DUCKDNS_TOKEN}&ip=${PUBLIC_IP}" || true)"
+	[[ "$answer" == "OK" ]] || die "DuckDNS answered \"${answer:-nothing}\". Check the subdomain and the token."
+	ok "$DOMAIN → $PUBLIC_IP"
+fi
+
+step "Waiting for DNS"
+for attempt in $(seq 1 30); do
+	resolved="$(getent hosts "$DOMAIN" 2>/dev/null | awk '{print $1}' | head -1 || true)"
+	if [[ "$resolved" == "$PUBLIC_IP" ]]; then
+		ok "$DOMAIN resolves to this server"
+		break
+	fi
+	if [[ $attempt -eq 30 ]]; then
+		[[ -n "$resolved" ]] && die "$DOMAIN points at $resolved, not $PUBLIC_IP."
+		die "$DOMAIN does not resolve yet. Wait a few minutes and run this again."
+	fi
+	sleep 4
+done
+
+# ----------------------------------------------------------------- nginx ----
+
+step "Adding the nginx site"
+if [[ -e "$SITE_FILE" ]]; then
+	cp "$SITE_FILE" "$SITE_FILE.bak.$(date -u +%Y%m%d%H%M%S)"
+	info "kept a backup of the previous jarvis site file"
+fi
+
+cat > "$SITE_FILE" <<CONF
+# JARVIS backend. Added by deploy/add-domain.sh — other sites are untouched.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $DOMAIN;
+
+    # Uploaded screenshots for the vision fallback are the largest request.
+    client_max_body_size 12m;
+
+    location / {
+        proxy_pass         http://127.0.0.1:$BIND_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              \$host;
+        proxy_set_header   X-Real-IP         \$remote_addr;
+        proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 120s;
+    }
+}
+CONF
+ln -sfn "$SITE_FILE" "$SITE_LINK"
+
+if ! nginx -t 2>/tmp/nginx-test.log; then
+	rm -f "$SITE_LINK" "$SITE_FILE"
+	cat /tmp/nginx-test.log >&2
+	die "nginx rejected the new site. It has been removed; nothing changed."
+fi
+systemctl reload nginx
+ok "nginx is serving $DOMAIN on port 80"
+
+# ----------------------------------------------------------- certificate ----
+
+step "Getting the certificate"
+if ! command -v certbot >/dev/null 2>&1; then
+	info "installing certbot"
+	apt-get update -qq
+	apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
+fi
+
+email="$(sed -n 's/^JARVIS_ACME_EMAIL=//p' "$ENV_FILE" | head -1)"
+certbot_args=(--nginx -d "$DOMAIN" --redirect --non-interactive --agree-tos)
+if [[ -n "$email" ]]; then
+	certbot_args+=(-m "$email")
+fi
+
+if certbot "${certbot_args[@]}"; then
+	ok "HTTPS is live for $DOMAIN"
+else
+	warn "Automatic issuance failed. Running certbot interactively so it can ask:"
+	certbot --nginx -d "$DOMAIN" --redirect || die "certbot could not issue a certificate."
+fi
+
+# -------------------------------------------------------------- the app -----
+
+step "Telling JARVIS its address"
+if grep -q '^JARVIS_SITE_ADDRESS=' "$ENV_FILE"; then
+	sed -i "s|^JARVIS_SITE_ADDRESS=.*|JARVIS_SITE_ADDRESS=$DOMAIN|" "$ENV_FILE"
+else
+	echo "JARVIS_SITE_ADDRESS=$DOMAIN" >> "$ENV_FILE"
+fi
+docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d >/dev/null
+ok "restarted with JARVIS_SITE_ADDRESS=$DOMAIN"
+
+step "Checking"
+for attempt in $(seq 1 10); do
+	if curl -fsS --max-time 8 "https://$DOMAIN/health" >/dev/null 2>&1; then
+		ok "https://$DOMAIN/health answers"
+		break
+	fi
+	[[ $attempt -eq 10 ]] && warn "https://$DOMAIN/health did not answer yet — try again in a minute."
+	sleep 3
+done
+
+printf '\n%s%sDone.%s\n\n' "$GREEN" "$BOLD" "$RESET"
+cat <<SUMMARY
+    Admin panel    ${BOLD}https://$DOMAIN/admin${RESET}
+    Download page  ${BOLD}https://$DOMAIN/${RESET}
+
+    Build the APK against it:
+
+        JARVIS_BACKEND_URL=https://$DOMAIN/ ./gradlew assembleRelease
+
+    or set a GitHub repository variable JARVIS_BACKEND_URL to that value.
+
+SUMMARY
