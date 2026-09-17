@@ -235,6 +235,17 @@ item "PostgreSQL and Redis need no port at all: they stay on the container netwo
 # ----------------------------------------------------------------- verdict ---
 
 section "What to do next"
+
+# Run from a clone and the installer is at deploy/install.sh; downloaded on its
+# own it sits next to you. Print the path that actually exists.
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$script_dir/install.sh" && -d "$script_dir/../.git" ]]; then
+	installer="bash deploy/install.sh"
+elif [[ -f "$script_dir/install.sh" ]]; then
+	installer="bash $script_dir/install.sh"
+else
+	installer="bash install.sh"
+fi
 if [[ -n "$web_owner" ]]; then
 	cat <<NEXT
    This server already serves the web on ports 80/443 with ${BOLD}$web_owner${RESET}.
@@ -242,14 +253,14 @@ if [[ -n "$web_owner" ]]; then
    touches no existing port, and your current web server forwards a hostname to
    it later — reusing the certificate machinery you already have.
 
-       sudo JARVIS_MODE=proxy JARVIS_BIND_PORT=${free_ports[0]:-8100} bash install.sh
+       JARVIS_MODE=proxy JARVIS_BIND_PORT=${free_ports[0]:-8100} $installer
 
 NEXT
 else
 	cat <<NEXT
    Ports 80 and 443 are free, so JARVIS can manage HTTPS itself:
 
-       sudo bash install.sh
+       $installer
 
 NEXT
 fi
