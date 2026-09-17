@@ -4,6 +4,39 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — private repository access
+
+**Why:** the repository is private, so the server could not clone it at all —
+and the obvious shortcut, a classic personal access token, hands a machine write
+access to every repository its owner has.
+
+### Added
+
+- **`deploy/setup-deploy-key.sh`** — generates an ed25519 key on the server,
+  prints the public half to paste into GitHub as a read-only deploy key,
+  configures a `github-jarvis` SSH alias that cannot interfere with other GitHub
+  access on that machine, and verifies GitHub accepts it.
+- **Three ways for the installer to get the code**, in order of preference:
+  run it from a clone you made yourself (it detects that and installs in place);
+  a deploy key (`/root/.ssh/jarvis_deploy`, persisted as `core.sshCommand` so
+  updates keep working); or a token read from a root-only file via
+  `JARVIS_TOKEN_FILE`. A token is written to a credential file at mode 600 and
+  referenced by a repository-local helper — never embedded in the remote URL,
+  where it would sit in `.git/config` and print in `git remote -v`.
+- **`docs/EXISTING_SERVER.md`** gained the private-repository step, including
+  why a deploy key beats a token and how to scope a fine-grained token if one is
+  used anyway.
+- **`SECURITY.md`** now states the rule: servers get deploy keys; a credential
+  that has been pasted into a chat is compromised and must be revoked.
+
+### Tests performed
+
+- Running the installer from inside a hand-made clone: it installed in place
+  rather than re-cloning.
+- Token path: the clone succeeded, `credential.helper` pointed at the root-only
+  file, the token appeared nowhere under `.git`, the remote URL stayed clean,
+  and `git fetch` still authenticated afterwards.
+
 ## Unreleased — installing next to other projects
 
 **Why:** the deployment assumed an empty server. On a VPS that already serves

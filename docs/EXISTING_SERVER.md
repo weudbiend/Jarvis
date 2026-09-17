@@ -25,11 +25,78 @@ for Termux in Android settings.
 
 ---
 
-## Step 2 — look before touching anything
+## Step 2 — give the server read access to the private repository
+
+The repository is private, so `curl https://raw.githubusercontent.com/...` returns
+404 and `git clone` asks for credentials. Set up access once, then everything
+else runs from the clone.
+
+### Use a deploy key, not a personal access token
+
+A classic `ghp_...` token with the `repo` scope grants **write access to every
+repository you own**. A server that only needs to pull code should never hold
+one, and a token that has ever been pasted into a chat, an email or a terminal
+someone else can scroll back through should be treated as compromised and
+revoked.
+
+A deploy key is the opposite: read-only, scoped to this one repository, generated
+on the server so the private half never travels, and removable with one click.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/weudbiend/Jarvis/main/deploy/survey.sh -o survey.sh
-bash survey.sh
+# 1. Create the key on the server (no passphrase: nothing types it at boot)
+ssh-keygen -t ed25519 -N "" -C "jarvis-$(hostname)" -f /root/.ssh/jarvis_deploy
+
+# 2. Show the public half
+cat /root/.ssh/jarvis_deploy.pub
+```
+
+Copy that single line. On GitHub open
+**`https://github.com/weudbiend/Jarvis/settings/keys/new`**, title it
+`jarvis-vps`, paste the key, and **leave "Allow write access" unchecked**.
+
+```bash
+# 3. Clone with that key
+GIT_SSH_COMMAND="ssh -i /root/.ssh/jarvis_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+  git clone git@github.com:weudbiend/Jarvis.git /opt/jarvis
+
+# 4. Make the key stick, so updates work later without repeating it
+git -C /opt/jarvis config core.sshCommand \
+  "ssh -i /root/.ssh/jarvis_deploy -o IdentitiesOnly=yes"
+
+cd /opt/jarvis
+```
+
+There is also a script that does all of this and tests the result:
+`bash deploy/setup-deploy-key.sh` — but it lives in the repository you cannot
+clone yet, so the four commands above are the way in the first time.
+
+### If you would rather use a token
+
+Use a **fine-grained** token, not a classic one: GitHub → Settings → Developer
+settings → Personal access tokens → Fine-grained → **Only select repositories**
+→ this repository → Repository permissions → **Contents: Read-only**.
+
+Keep it out of your shell history by writing it to a file:
+
+```bash
+printf '%s' 'github_pat_...' > /root/.jarvis-token
+chmod 600 /root/.jarvis-token
+
+JARVIS_TOKEN_FILE=/root/.jarvis-token bash install.sh
+```
+
+The installer stores it in `/root/.jarvis-git-credentials` (mode 600) and points
+git at it through a repository-local credential helper. It never writes the
+token into the remote URL, so it does not appear in `.git/config` or in
+`git remote -v`.
+
+---
+
+## Step 3 — look before touching anything
+
+```bash
+cd /opt/jarvis
+bash deploy/survey.sh
 ```
 
 This reads and prints; it installs nothing and changes nothing. You get:
@@ -54,11 +121,14 @@ Keep the output. If anything goes wrong later, it is the "before" picture.
 
 ---
 
-## Step 3 — install
+## Step 4 — install
+
+Run it from inside the clone — the installer notices and installs from there
+instead of trying to clone again:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/weudbiend/Jarvis/main/deploy/install.sh -o install.sh
-bash install.sh
+cd /opt/jarvis
+bash deploy/install.sh
 ```
 
 It detects the busy ports and says so:
@@ -84,7 +154,7 @@ starts three containers. Five minutes, most of it compiling Go.
 To choose the port yourself:
 
 ```bash
-JARVIS_MODE=proxy JARVIS_BIND_PORT=8123 bash install.sh
+JARVIS_MODE=proxy JARVIS_BIND_PORT=8123 bash deploy/install.sh
 ```
 
 ### What it does to your existing setup
@@ -102,7 +172,7 @@ JARVIS_MODE=proxy JARVIS_BIND_PORT=8123 bash install.sh
 
 ---
 
-## Step 4 — check it works, without exposing it
+## Step 5 — check it works, without exposing it
 
 ```bash
 curl http://127.0.0.1:8100/health          # {"status":"ok"}
@@ -119,7 +189,7 @@ curl --max-time 5 http://169.58.60.51:8100/health   # must fail
 
 ---
 
-## Step 5 — give it a hostname and HTTPS (when you are ready)
+## Step 6 — give it a hostname and HTTPS (when you are ready)
 
 You already run Let's Encrypt, so reuse it. Nothing new is installed.
 
@@ -189,7 +259,7 @@ with `JARVIS_BACKEND_URL=https://jarvis.example.com/`.
 
 ---
 
-## Step 6 — day to day
+## Step 7 — day to day
 
 ```bash
 jarvis-status    # containers, health, certificate expiry
@@ -213,6 +283,7 @@ cd /opt/jarvis
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env down -v
 rm -rf /opt/jarvis /usr/local/bin/jarvis-*
 rm -f /etc/nginx/sites-enabled/jarvis      # only if you added it
+rm -f /root/.ssh/jarvis_deploy /root/.ssh/jarvis_deploy.pub /root/.jarvis-git-credentials
 ```
 
 `down -v` deletes the JARVIS database volume and nothing else. Your other
@@ -240,7 +311,7 @@ apt-get install -y docker-compose-plugin
 **The port is taken after all.** Pick another:
 
 ```bash
-JARVIS_MODE=proxy JARVIS_BIND_PORT=8137 bash install.sh
+JARVIS_MODE=proxy JARVIS_BIND_PORT=8137 bash deploy/install.sh
 ```
 
 **nginx says "502 Bad Gateway".** The backend is not answering:

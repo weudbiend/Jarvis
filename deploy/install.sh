@@ -7,6 +7,20 @@
 #
 # Run deploy/survey.sh first to see what is already there.
 #
+# Private repository? Two ways in, both of which keep credentials off GitHub's
+# side of the wire and out of this repository:
+#
+#   Preferred — a read-only deploy key:
+#       sudo bash deploy/setup-deploy-key.sh
+#       sudo JARVIS_REPO_URL=github-jarvis:weudbiend/Jarvis.git bash install.sh
+#
+#   Or a token, read from a root-only file so it never reaches the command line
+#   or the shell history:
+#       printf '%s' 'github_pat_...' > /root/.jarvis-token && chmod 600 /root/.jarvis-token
+#       sudo JARVIS_TOKEN_FILE=/root/.jarvis-token bash install.sh
+#
+#   Or simply clone it yourself and run the script from inside the clone.
+#
 # Works with or without a domain name: answer with a domain
 # (myjarvis.duckdns.org), with this server's IP address, or with nothing at all
 # in proxy mode.
@@ -35,9 +49,11 @@ set -euo pipefail
 
 readonly REPO_URL="${JARVIS_REPO_URL:-https://github.com/weudbiend/Jarvis.git}"
 readonly REPO_BRANCH="${JARVIS_REPO_BRANCH:-main}"
-readonly INSTALL_DIR="${JARVIS_INSTALL_DIR:-/opt/jarvis}"
-readonly ENV_FILE="$INSTALL_DIR/deploy/.env"
-readonly COMPOSE_FILE="$INSTALL_DIR/deploy/docker-compose.prod.yml"
+# Not readonly: running the script from inside an existing clone repoints these
+# at that clone.
+INSTALL_DIR="${JARVIS_INSTALL_DIR:-/opt/jarvis}"
+ENV_FILE="$INSTALL_DIR/deploy/.env"
+COMPOSE_FILE="$INSTALL_DIR/deploy/docker-compose.prod.yml"
 
 # ------------------------------------------------------------------- output --
 
@@ -203,7 +219,7 @@ ask_secret JARVIS_OPENAI_API_KEY "OpenAI API key (sk-...)"
 step "Installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl git ufw openssl >/dev/null
+apt-get install -y -qq ca-certificates curl git ufw openssl openssh-client >/dev/null
 ok "base packages"
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -271,15 +287,67 @@ fi
 # -------------------------------------------------------------- sources -----
 
 step "Getting the source"
-if [[ -d "$INSTALL_DIR/.git" ]]; then
+
+# Run from inside a clone — which is what happens with a private repository the
+# operator cloned by hand — and that clone is the installation.
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(git -C "$script_dir" rev-parse --show-toplevel 2>/dev/null || true)"
+
+if [[ -n "$repo_root" && -f "$repo_root/deploy/docker-compose.prod.yml" && -z "${JARVIS_INSTALL_DIR:-}" ]]; then
+	INSTALL_DIR="$repo_root"
+	ENV_FILE="$INSTALL_DIR/deploy/.env"
+	COMPOSE_FILE="$INSTALL_DIR/deploy/docker-compose.prod.yml"
+	ok "installing from this clone: $INSTALL_DIR"
+elif [[ -d "$INSTALL_DIR/.git" ]]; then
 	git -C "$INSTALL_DIR" fetch --quiet origin "$REPO_BRANCH"
 	git -C "$INSTALL_DIR" checkout --quiet "$REPO_BRANCH"
 	git -C "$INSTALL_DIR" reset --hard --quiet "origin/$REPO_BRANCH"
 	ok "updated $INSTALL_DIR"
 else
 	mkdir -p "$(dirname "$INSTALL_DIR")"
-	git clone --quiet --branch "$REPO_BRANCH" "$REPO_URL" "$INSTALL_DIR"
-	ok "cloned into $INSTALL_DIR"
+
+	# A token, if one was provided, is read from a file and handed to git through
+	# a credential file that only root can read. It is never put in the remote
+	# URL, because that would persist it in .git/config and print it in every
+	# `git remote -v`.
+	token=""
+	if [[ -n "${JARVIS_TOKEN_FILE:-}" ]]; then
+		[[ -r "$JARVIS_TOKEN_FILE" ]] || die "Cannot read $JARVIS_TOKEN_FILE"
+		token="$(tr -d ' \n\r' < "$JARVIS_TOKEN_FILE")"
+		[[ -n "$token" ]] || die "$JARVIS_TOKEN_FILE is empty"
+	elif [[ -n "${JARVIS_REPO_TOKEN:-}" ]]; then
+		token="$JARVIS_REPO_TOKEN"
+		warn "Passing a token in the environment leaves it in your shell history."
+		warn "JARVIS_TOKEN_FILE=/root/.jarvis-token is the safer form."
+	fi
+
+	if [[ -n "$token" ]]; then
+		credentials_file="/root/.jarvis-git-credentials"
+		host="$(printf '%s' "$REPO_URL" | sed -E 's#https://([^/]+)/.*#\1#')"
+		umask 077
+		printf 'https://x-access-token:%s@%s\n' "$token" "$host" > "$credentials_file"
+		umask 022
+		chmod 600 "$credentials_file"
+		git -c "credential.helper=store --file=$credentials_file" \
+			clone --quiet --branch "$REPO_BRANCH" "$REPO_URL" "$INSTALL_DIR" \
+			|| die "Clone failed. Check that the token can read $REPO_URL."
+		# Keep the helper for this clone only, so jarvis-update keeps working
+		# without the token being global to the machine.
+		git -C "$INSTALL_DIR" config credential.helper "store --file=$credentials_file"
+		ok "cloned with a token (stored in $credentials_file, root-only)"
+	elif [[ -f "${JARVIS_DEPLOY_KEY:-/root/.ssh/jarvis_deploy}" && "$REPO_URL" != https://* ]]; then
+		deploy_key="${JARVIS_DEPLOY_KEY:-/root/.ssh/jarvis_deploy}"
+		ssh_command="ssh -i $deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+		GIT_SSH_COMMAND="$ssh_command" git clone --quiet --branch "$REPO_BRANCH" "$REPO_URL" "$INSTALL_DIR" \
+			|| die "Clone failed. Is the deploy key added at https://github.com/<owner>/<repo>/settings/keys ?"
+		# Persist it so jarvis-update can fetch without the variable.
+		git -C "$INSTALL_DIR" config core.sshCommand "$ssh_command"
+		ok "cloned with the deploy key $deploy_key"
+	else
+		git clone --quiet --branch "$REPO_BRANCH" "$REPO_URL" "$INSTALL_DIR" || die \
+			"Clone failed. For a private repository, set up access first — see docs/EXISTING_SERVER.md"
+		ok "cloned into $INSTALL_DIR"
+	fi
 fi
 
 # ----------------------------------------------------------------- env ------

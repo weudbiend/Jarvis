@@ -18,6 +18,16 @@ non-HTTPS base URL outside local development.
 `keystore.properties` are git-ignored. CI reads signing material from GitHub
 encrypted secrets and deletes the decoded keystore from the runner afterwards.
 
+**Servers get deploy keys, not account tokens.** A classic `repo`-scoped personal
+access token grants write access to every repository its owner has; a server that
+only pulls code is given a read-only deploy key generated on that machine
+instead, so the private half never travels and revoking it affects nothing else.
+When a token is unavoidable it is fine-grained, read-only, limited to one
+repository, and read from a root-only file — never from a command line, an
+environment variable in shell history, or a message. **Any credential that has
+been pasted into a chat, an issue or an email is compromised: revoke it and
+issue a new one rather than assuming nobody noticed.**
+
 **The session token is encrypted at rest** using `EncryptedSharedPreferences`
 backed by the Android keystore. If the platform keystore is unavailable the app
 degrades to a memory-only store and logs it — it never silently falls back to
