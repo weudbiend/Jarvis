@@ -30,8 +30,20 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.23"
+          go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+
+      # The Dockerfile pins its own builder image, so it can drift from go.mod
+      # and break only inside Docker. Catch that here instead of on a server.
+      - name: Dockerfile matches go.mod
+        run: |
+          want="$(sed -n 's/^go \([0-9]*\.[0-9]*\).*/\1/p' go.mod)"
+          have="$(sed -n 's|^FROM golang:\([0-9]*\.[0-9]*\).*|\1|p' Dockerfile | head -1)"
+          if [ "$want" != "$have" ]; then
+            echo "go.mod needs Go $want but Dockerfile builds with $have"
+            exit 1
+          fi
+          echo "both on Go $want"
 
       - name: Check formatting
         run: |

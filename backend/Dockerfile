@@ -1,5 +1,9 @@
 # Build
-FROM golang:1.23-alpine AS build
+#
+# This tag must match the `go` directive in go.mod. The official images set
+# GOTOOLCHAIN=local, so an older builder fails here even when a local `go build`
+# succeeds by quietly downloading a newer toolchain. CI checks the two agree.
+FROM golang:1.26-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
