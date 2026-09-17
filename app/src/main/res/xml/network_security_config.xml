@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Default: HTTPS only, and only certificates from the system trust store.
+
+    Android has blocked cleartext HTTP by default since Android 9 (API 28) for
+    apps targeting that level or higher; this file states it explicitly so the
+    rule is visible rather than implied (README §30, master instruction §33).
+
+    The self-signed alternative lives in network_security_config_user_ca.xml and
+    is selected at build time — see app/build.gradle.kts.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

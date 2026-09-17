@@ -57,6 +57,27 @@ android {
             "\"${System.getenv("JARVIS_BACKEND_URL") ?: "https://api.jarvis.uz/"}\"",
         )
         buildConfigField("String", "BUILD_IDENTIFIER", "\"${System.getenv("GITHUB_RUN_NUMBER") ?: "local"}\"")
+
+        /*
+         * Which network security policy the APK ships with.
+         *
+         * Default: HTTPS with publicly trusted certificates only — what you want
+         * with a domain name.
+         *
+         * JARVIS_ALLOW_USER_CA=true additionally accepts CAs installed on the
+         * phone by its owner, which is what makes a domain-less backend (an IP
+         * address with your own certificate) work. Still HTTPS; see
+         * res/xml/network_security_config_user_ca.xml for the trade-off.
+         */
+        val allowUserCa = System.getenv("JARVIS_ALLOW_USER_CA")?.toBoolean() ?: false
+        manifestPlaceholders["networkSecurityConfig"] = if (allowUserCa) {
+            "network_security_config_user_ca"
+        } else {
+            "network_security_config"
+        }
+        if (allowUserCa) {
+            logger.lifecycle("JARVIS: building with user-installed CAs trusted (domain-less backend mode)")
+        }
     }
 
     signingConfigs {

@@ -4,6 +4,42 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — HTTPS without a domain
+
+**Why:** an APK cannot talk to a plain-HTTP backend — Android has blocked
+cleartext since version 9 — and a rented VPS starts life with an IP address and
+no name. The deployment path assumed a domain existed.
+
+### Added
+
+- **IP-address mode.** Answer the installer's first question with an IP instead
+  of a domain and it switches strategy: `deploy/Caddyfile.ip` serves HTTPS with a
+  certificate from Caddy's own authority, and exports that authority to
+  `/opt/jarvis/jarvis-ca.crt` and to `http://<ip>/jarvis-ca.crt` so a phone can
+  install it. Detection is automatic; no extra flag on the server side.
+- **`JARVIS_ALLOW_USER_CA=true`** selects an APK that also trusts CAs installed
+  by the phone's owner — `res/xml/network_security_config_user_ca.xml` — which
+  is what makes the domain-less backend work. The default build trusts only the
+  system store, and both configs forbid cleartext explicitly.
+- **`docs/DEPLOYMENT.md`** gained a "Running with no domain at all" section with
+  a side-by-side of what the shortcut costs: an extra step per phone, a standing
+  Android warning, a weaker trust model, and a reissue whenever the IP changes.
+
+### Changed
+
+- `JARVIS_DOMAIN` became `JARVIS_SITE_ADDRESS`, since it is now either a name or
+  an address, and the compose file mounts whichever Caddyfile matches.
+
+### Limitations
+
+- The Android side of this was not compiled, like the rest of the app. The
+  manifest placeholder and both network security configs were written and read,
+  not built.
+- Let's Encrypt's short-lived certificates for IP addresses are deliberately not
+  used: Caddy's support for that ACME profile is untested here, and promising it
+  without having run it would be exactly the kind of claim this project does not
+  make.
+
 ## Unreleased — operator panel, deployment, distribution
 
 **Why:** the backend had no way to see who uses JARVIS or what it costs, and no

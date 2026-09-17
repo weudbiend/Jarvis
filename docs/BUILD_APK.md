@@ -29,6 +29,9 @@ role, and those three are JARVIS.
 2. On the **Variables** tab, add:
    * name `JARVIS_BACKEND_URL`, value `https://your-backend-domain/` (with the
      trailing slash) — see `docs/DEPLOYMENT.md`.
+   * only if your backend has **no domain** and uses its own certificate:
+     name `JARVIS_ALLOW_USER_CA`, value `true`. Without it the APK trusts only
+     the system certificate store and will refuse such a server.
 
 That is enough for a debug APK. For a signed release APK, also create a keystore
 once, on any machine with a JDK:

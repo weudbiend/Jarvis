@@ -5,14 +5,16 @@
 # what README §72 and master instruction §33 require, since the APK refuses a
 # non-HTTPS backend outside local development.
 #
-# JARVIS_DOMAIN is read from the environment (see .env.deploy.example).
+# JARVIS_SITE_ADDRESS is read from the environment (see .env.deploy.example).
+#
+# For a backend with no domain name, install.sh mounts Caddyfile.ip instead.
 
 {
 	# Let's Encrypt writes expiry warnings here.
 	email {$JARVIS_ACME_EMAIL}
 }
 
-{$JARVIS_DOMAIN} {
+{$JARVIS_SITE_ADDRESS} {
 	encode zstd gzip
 
 	# The operator panel is the most attractive thing here to attack, so it gets

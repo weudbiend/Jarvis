@@ -17,10 +17,12 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      JARVIS_DOMAIN: ${JARVIS_DOMAIN:?set JARVIS_DOMAIN in deploy/.env}
-      JARVIS_ACME_EMAIL: ${JARVIS_ACME_EMAIL:?set JARVIS_ACME_EMAIL in deploy/.env}
+      # A domain name, or the server's IP when running without one.
+      JARVIS_SITE_ADDRESS: ${JARVIS_SITE_ADDRESS:?set JARVIS_SITE_ADDRESS in deploy/.env}
+      JARVIS_ACME_EMAIL: ${JARVIS_ACME_EMAIL:-}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # JARVIS_CADDYFILE is Caddyfile for a domain, Caddyfile.ip without one.
+      - ./${JARVIS_CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy-data:/data      # certificates live here — keep this volume
       - caddy-config:/config
     depends_on:

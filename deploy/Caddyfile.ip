@@ -1,0 +1,46 @@
+# Caddy for a backend with no domain name: HTTPS straight on the IP address.
+#
+# Public certificate authorities — Let's Encrypt included — will not issue an
+# ordinary certificate for a bare IP, so Caddy signs one with its own local CA.
+# The encryption is the same; what changes is who vouches for the certificate.
+# The phone must therefore be told to trust that CA once, and the APK must be
+# built with JARVIS_ALLOW_USER_CA=true.
+#
+# JARVIS_SITE_ADDRESS is the server's public IP, injected from deploy/.env.
+
+# The certificate the phone needs is served over plain HTTP, because the phone
+# cannot validate HTTPS until it has it. A CA certificate is public by design —
+# it contains no private key and nothing secret.
+http://{$JARVIS_SITE_ADDRESS} {
+	handle /jarvis-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=jarvis-ca.crt"
+		file_server
+	}
+
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}
+
+https://{$JARVIS_SITE_ADDRESS} {
+	# Issue from Caddy's own CA instead of going to Let's Encrypt.
+	tls internal
+
+	encode zstd gzip
+	reverse_proxy jarvis-server:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

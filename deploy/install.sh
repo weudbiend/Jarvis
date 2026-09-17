@@ -2,14 +2,18 @@
 #
 # One-command install of the JARVIS backend on a fresh Debian/Ubuntu VPS.
 #
-# Interactive (it asks for the domain, the email and the API key):
+# Works with or without a domain name: answer the first question with a domain
+# (myjarvis.duckdns.org) or with this server's IP address, and the script picks
+# the right certificate strategy.
+#
+# Interactive (it asks for the address, the email and the API key):
 #
 #   curl -fsSL https://raw.githubusercontent.com/weudbiend/Jarvis/main/deploy/install.sh -o install.sh
 #   sudo bash install.sh
 #
 # Unattended — every answer comes from the environment instead:
 #
-#   sudo JARVIS_DOMAIN=myjarvis.duckdns.org \
+#   sudo JARVIS_SITE_ADDRESS=myjarvis.duckdns.org \
 #        JARVIS_ACME_EMAIL=me@example.com \
 #        JARVIS_OPENAI_API_KEY=sk-... \
 #        DUCKDNS_TOKEN=... \
@@ -99,12 +103,36 @@ PUBLIC_IP="$(curl -fsS --max-time 10 https://api.ipify.org 2>/dev/null || hostna
 info "This machine looks like ${BOLD}${PUBLIC_IP}${RESET}"
 
 step "Configuration"
-ask JARVIS_DOMAIN "Domain pointing at this server (e.g. myjarvis.duckdns.org)"
-ask JARVIS_ACME_EMAIL "Email for Let's Encrypt expiry warnings"
-ask_secret JARVIS_OPENAI_API_KEY "OpenAI API key (sk-...)"
-ask DUCKDNS_TOKEN "DuckDNS token — press Enter to skip if the DNS is already set" "skip"
+info "Give a domain name for a publicly trusted certificate,"
+info "or this server's IP address to run without a domain at all."
+ask JARVIS_SITE_ADDRESS "Domain or IP address" "$PUBLIC_IP"
 
-[[ "$JARVIS_DOMAIN" == *.* ]] || die "\"$JARVIS_DOMAIN\" does not look like a domain."
+# An address that is all digits and dots is an IP, and public CAs will not issue
+# an ordinary certificate for one — so Caddy signs it with its own CA instead.
+if [[ "$JARVIS_SITE_ADDRESS" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+	TLS_MODE="ip"
+	CADDYFILE="Caddyfile.ip"
+	ok "no domain: Caddy will issue the certificate from its own CA"
+elif [[ "$JARVIS_SITE_ADDRESS" == *.* ]]; then
+	TLS_MODE="domain"
+	CADDYFILE="Caddyfile"
+	ok "domain: Caddy will get a Let's Encrypt certificate"
+else
+	die "\"$JARVIS_SITE_ADDRESS\" is neither a domain nor an IP address."
+fi
+
+if [[ "$TLS_MODE" == "domain" ]]; then
+	ask JARVIS_ACME_EMAIL "Email for Let'\''s Encrypt expiry warnings"
+else
+	JARVIS_ACME_EMAIL="${JARVIS_ACME_EMAIL:-}"
+fi
+ask_secret JARVIS_OPENAI_API_KEY "OpenAI API key (sk-...)"
+if [[ "$TLS_MODE" == "domain" ]]; then
+	ask DUCKDNS_TOKEN "DuckDNS token — press Enter to skip if the DNS is already set" "skip"
+else
+	DUCKDNS_TOKEN="skip"
+fi
+
 [[ "$JARVIS_OPENAI_API_KEY" == sk-* ]] || warn "That key does not start with sk- — continuing anyway."
 
 # ------------------------------------------------------------ packages ------
@@ -142,24 +170,29 @@ ok "22, 80 and 443 are open"
 
 if [[ "$DUCKDNS_TOKEN" != "skip" && -n "$DUCKDNS_TOKEN" ]]; then
 	step "Pointing DuckDNS at this server"
-	subdomain="${JARVIS_DOMAIN%%.duckdns.org}"
+	subdomain="${JARVIS_SITE_ADDRESS%%.duckdns.org}"
 	response="$(curl -fsS --max-time 15 \
 		"https://www.duckdns.org/update?domains=${subdomain}&token=${DUCKDNS_TOKEN}&ip=${PUBLIC_IP}" || true)"
 	if [[ "$response" == "OK" ]]; then
-		ok "$JARVIS_DOMAIN → $PUBLIC_IP"
+		ok "$JARVIS_SITE_ADDRESS → $PUBLIC_IP"
 	else
 		warn "DuckDNS answered \"${response:-nothing}\" — check the token and the subdomain."
 	fi
 fi
 
-step "Checking DNS"
-resolved="$(getent hosts "$JARVIS_DOMAIN" | awk '{print $1}' | head -1 || true)"
-if [[ -z "$resolved" ]]; then
-	warn "$JARVIS_DOMAIN does not resolve yet. Let's Encrypt will fail until it does."
-elif [[ "$resolved" != "$PUBLIC_IP" ]]; then
-	warn "$JARVIS_DOMAIN resolves to $resolved, not $PUBLIC_IP. Fix the DNS record first."
-else
-	ok "$JARVIS_DOMAIN resolves to this machine"
+if [[ "$TLS_MODE" == "domain" ]]; then
+	step "Checking DNS"
+	resolved="$(getent hosts "$JARVIS_SITE_ADDRESS" | awk '{print $1}' | head -1 || true)"
+	if [[ -z "$resolved" ]]; then
+		warn "$JARVIS_SITE_ADDRESS does not resolve yet. Let'\''s Encrypt will fail until it does."
+	elif [[ "$resolved" != "$PUBLIC_IP" ]]; then
+		warn "$JARVIS_SITE_ADDRESS resolves to $resolved, not $PUBLIC_IP. Fix the DNS record first."
+	else
+		ok "$JARVIS_SITE_ADDRESS resolves to this machine"
+	fi
+elif [[ "$JARVIS_SITE_ADDRESS" != "$PUBLIC_IP" ]]; then
+	warn "You gave $JARVIS_SITE_ADDRESS but this machine looks like $PUBLIC_IP."
+	warn "The certificate is issued for the address you gave — make sure it is the right one."
 fi
 
 # -------------------------------------------------------------- sources -----
@@ -213,7 +246,8 @@ cat > "$ENV_FILE" <<ENVEOF
 # Written by deploy/install.sh on $(date -u '+%Y-%m-%d %H:%M UTC').
 # Secrets live here and nowhere else. Never commit this file.
 
-JARVIS_DOMAIN=$JARVIS_DOMAIN
+JARVIS_SITE_ADDRESS=$JARVIS_SITE_ADDRESS
+JARVIS_CADDYFILE=$CADDYFILE
 JARVIS_ACME_EMAIL=$JARVIS_ACME_EMAIL
 
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
@@ -241,9 +275,13 @@ info "the first build compiles the Go server — two to five minutes"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --build
 
 step "Waiting for the certificate"
-health_url="https://$JARVIS_DOMAIN/health"
+health_url="https://$JARVIS_SITE_ADDRESS/health"
+# In IP mode the certificate comes from Caddy'\''s own CA, which this machine does
+# not trust either — so the check allows it explicitly rather than pretending.
+curl_opts=(-fsS --max-time 8)
+[[ "$TLS_MODE" == "ip" ]] && curl_opts+=(-k)
 for attempt in $(seq 1 30); do
-	if curl -fsS --max-time 8 "$health_url" >/dev/null 2>&1; then
+	if curl "${curl_opts[@]}" "$health_url" >/dev/null 2>&1; then
 		ok "HTTPS is live"
 		break
 	fi
@@ -254,16 +292,62 @@ for attempt in $(seq 1 30); do
 	sleep 5
 done
 
+# ------------------------------------------------------- certificate export --
+
+if [[ "$TLS_MODE" == "ip" ]]; then
+	step "Exporting the certificate authority"
+	ca_source="/data/caddy/pki/authorities/local/root.crt"
+	ca_target="$INSTALL_DIR/jarvis-ca.crt"
+	for attempt in $(seq 1 10); do
+		if docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" \
+			exec -T caddy cat "$ca_source" > "$ca_target" 2>/dev/null && [[ -s "$ca_target" ]]; then
+			ok "saved to $ca_target"
+			break
+		fi
+		[[ $attempt -eq 10 ]] && warn "Could not read the CA certificate from Caddy yet."
+		sleep 3
+	done
+fi
+
 # ---------------------------------------------------------------- summary ---
 
 printf '\n%s%s\n' "$GREEN$BOLD" "JARVIS backend is installed.$RESET"
 cat <<SUMMARY
 
-    API base URL   ${BOLD}https://$JARVIS_DOMAIN/${RESET}
-    Admin panel    ${BOLD}https://$JARVIS_DOMAIN/admin${RESET}
-    Download page  ${BOLD}https://$JARVIS_DOMAIN/${RESET}
+    API base URL   ${BOLD}https://$JARVIS_SITE_ADDRESS/${RESET}
+    Admin panel    ${BOLD}https://$JARVIS_SITE_ADDRESS/admin${RESET}
+    Download page  ${BOLD}https://$JARVIS_SITE_ADDRESS/${RESET}
 
 SUMMARY
+
+if [[ "$TLS_MODE" == "ip" ]]; then
+	cat <<IPMODE
+    ${YELLOW}${BOLD}No domain: two extra steps, once.${RESET}
+
+    The certificate is signed by this server'\''s own authority, so the phone has
+    to be told to trust it. Nothing here is a secret — a CA certificate contains
+    no private key.
+
+    ${BOLD}1. On the phone${RESET}, open  ${BOLD}http://$JARVIS_SITE_ADDRESS/jarvis-ca.crt${RESET}
+       and install the downloaded file:
+       Settings → Security → More security settings → Encryption & credentials
+       → Install a certificate → ${BOLD}CA certificate${RESET} → Install anyway.
+       (The exact path differs by vendor; search Settings for "certificate".)
+
+    ${BOLD}2. Build the APK so it accepts that certificate:${RESET}
+
+        JARVIS_ALLOW_USER_CA=true \\
+        JARVIS_BACKEND_URL=https://$JARVIS_SITE_ADDRESS/ \\
+        ./gradlew assembleRelease
+
+       In GitHub Actions, add a repository variable JARVIS_ALLOW_USER_CA=true.
+
+    Android will show a standing "network may be monitored" notice while that CA
+    is installed. That is expected, and it is the honest cost of skipping the
+    domain. A free DuckDNS subdomain removes both steps and both caveats.
+
+IPMODE
+fi
 
 if [[ "$generated_admin" == true ]]; then
 	cat <<CREDS
@@ -284,7 +368,7 @@ fi
 cat <<NEXT
     Build the APK against this backend:
 
-        JARVIS_BACKEND_URL=https://$JARVIS_DOMAIN/ ./gradlew assembleRelease
+        JARVIS_BACKEND_URL=https://$JARVIS_SITE_ADDRESS/ ./gradlew assembleRelease
 
     or set a repository variable JARVIS_BACKEND_URL with that value and let
     GitHub Actions build it.

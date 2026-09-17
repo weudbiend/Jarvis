@@ -16,22 +16,29 @@ readonly BOLD=$'\033[1m' GREEN=$'\033[32m' RED=$'\033[31m' RESET=$'\033[0m'
 
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 
-domain() { sed -n 's/^JARVIS_DOMAIN=//p' "$ENV_FILE" | head -1; }
+address() { sed -n 's/^JARVIS_SITE_ADDRESS=//p' "$ENV_FILE" | head -1; }
+
+# Without a domain the certificate comes from Caddy'"'"'s own CA, which this machine
+# does not trust — so the health check allows it rather than reporting a false
+# failure.
+is_ip_mode() { grep -q '^JARVIS_CADDYFILE=Caddyfile.ip' "$ENV_FILE"; }
 
 case "${1:-status}" in
 
 status)
 	compose ps
 	printf '\n'
-	url="https://$(domain)/health"
-	if curl -fsS --max-time 8 "$url" >/dev/null 2>&1; then
+	url="https://$(address)/health"
+	check=(-fsS --max-time 8)
+	is_ip_mode && check+=(-k)
+	if curl "${check[@]}" "$url" >/dev/null 2>&1; then
 		printf '%s✓ %s answers%s\n' "$GREEN" "$url" "$RESET"
 	else
 		printf '%s✗ %s does not answer — try: jarvis-logs%s\n' "$RED" "$url" "$RESET"
 	fi
 	# Certificate expiry: the one thing that breaks a working server silently.
 	if command -v openssl >/dev/null; then
-		expiry="$(echo | openssl s_client -servername "$(domain)" -connect "$(domain)":443 2>/dev/null \
+		expiry="$(echo | openssl s_client -servername "$(address)" -connect "$(address)":443 2>/dev/null \
 			| openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
 		[[ -n "$expiry" ]] && printf '  certificate valid until %s\n' "$expiry"
 	fi

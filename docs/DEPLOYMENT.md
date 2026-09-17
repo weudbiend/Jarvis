@@ -127,7 +127,7 @@ At the end it prints the admin username and password **once**. Write them down.
 To run it without any questions — useful for a rebuild:
 
 ```bash
-JARVIS_DOMAIN=jarvis-8f3k.duckdns.org \
+JARVIS_SITE_ADDRESS=jarvis-8f3k.duckdns.org \
 JARVIS_ACME_EMAIL=you@example.com \
 JARVIS_OPENAI_API_KEY=sk-... \
 DUCKDNS_TOKEN=your-token \
@@ -183,6 +183,74 @@ tmux new -s jarvis
 
 Also turn off battery optimisation for Termux in Android settings, or the phone
 will kill it mid-command.
+
+## Running with no domain at all
+
+You can skip the domain entirely. Answer the installer's first question with the
+server's IP address instead of a name, and it switches strategy automatically.
+
+**What stays the same:** the connection is HTTPS, encrypted exactly as before.
+The APK still refuses plain HTTP, and Android's cleartext block stays on.
+
+**What changes:** no public certificate authority will issue an ordinary
+certificate for a bare IP address, so Caddy signs one with its own authority
+instead. Nothing on Earth trusts that authority yet — so you tell your phone to,
+once.
+
+```bash
+bash install.sh
+#   Domain or IP address: 203.0.113.77
+```
+
+Two extra steps, once per phone:
+
+1. **Install the certificate.** On the phone open
+   `http://203.0.113.77/jarvis-ca.crt` (plain HTTP is fine — a CA certificate is
+   public and contains no private key), then
+   Settings → Security → Encryption & credentials → Install a certificate →
+   **CA certificate** → Install anyway. The exact path differs by vendor; search
+   Settings for "certificate".
+2. **Build the APK so it accepts it:**
+
+```bash
+JARVIS_ALLOW_USER_CA=true \
+JARVIS_BACKEND_URL=https://203.0.113.77/ \
+./gradlew assembleRelease
+```
+
+In GitHub Actions, add a repository variable `JARVIS_ALLOW_USER_CA` = `true`.
+
+Without that flag the APK trusts only the system certificate store and will
+refuse your server — which is the correct default, and is why it is a flag.
+
+### What it costs you
+
+| | Domain (free DuckDNS) | IP address only |
+| --- | --- | --- |
+| HTTPS | yes | yes |
+| Certificate trusted everywhere | yes | no — only on phones where you installed the CA |
+| Extra steps per phone | none | install the CA once |
+| Admin panel in a browser | opens normally | warning you must click through, unless the CA is installed |
+| Android notice | none | a standing "network may be monitored" warning while the CA is installed |
+| Security | a stolen CA cannot be added silently | anyone who can unlock the phone and install a CA can read this app's traffic |
+| Server IP changes | update one DNS record | reissue the certificate and reinstall it on every phone |
+| Setup time | 2 minutes on duckdns.org | 0 minutes |
+
+The honest summary: **the IP-only route trades two minutes of setup for a
+permanent extra step on every phone and a weaker trust model.** A DuckDNS
+subdomain costs nothing, is not a purchase, and removes all of it. Use the IP
+route when you want the backend running in the next five minutes, or when the
+server has no name yet — and move to a domain before other people install the
+app.
+
+### Why not a Let's Encrypt certificate for the IP?
+
+Let's Encrypt began issuing certificates for IP addresses, but only as
+short-lived certificates (about six days) that need an ACME client configured
+for that profile and renewal several times a week. Caddy's support for that
+profile is not something this repository has tested, so the installer does not
+promise it. If you want a publicly trusted certificate, a name is still the
+short path.
 
 ## Pointing the app at the backend
 
