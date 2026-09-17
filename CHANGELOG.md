@@ -11,6 +11,14 @@ way to be reached over HTTPS — so the APK could not talk to it at all.
 
 ### Added
 
+- **`deploy/install.sh`** — one command sets up a bare Debian/Ubuntu VPS:
+  Docker, firewall, repository, generated secrets, DuckDNS record, build,
+  Caddy certificate and the first admin account. Re-running it keeps the
+  secrets and the database it already created, so it is safe as an updater.
+- **`deploy/manage.sh`**, installed as `jarvis-status`, `jarvis-logs`,
+  `jarvis-update` and `jarvis-backup`: health and certificate expiry, log
+  tailing, backup-then-update, `pg_dump` with 14-day retention, and a guarded
+  restore.
 - **Operator panel** at `/admin` (`backend/internal/adminui`): sign-in with
   bcrypt and a signed, `HttpOnly`/`Secure`/`SameSite=Strict` session cookie;
   CSRF token on every form; sign-in rate limiting; overview of users, active
@@ -38,10 +46,20 @@ way to be reached over HTTPS — so the APK could not talk to it at all.
   session invalidation after a change, forged and expired cookies, bootstrap
   idempotence, and chart geometry. Full Go suite, `go vet` and `gofmt` pass.
 
+### Fixed
+
+- The production compose file and `fly.toml` passed the repository root as the
+  Docker build context, but `backend/Dockerfile` copies `go.mod` from the
+  context root — the image would have failed to build on the server. The
+  context is now `backend/`, and `fly.toml` moved there with it.
+
 ### Limitations
 
 - The panel has never been opened in a browser — only exercised through
   `httptest`.
+- The installer was exercised end to end against stubbed `docker`, `apt-get`,
+  `ufw` and `curl` (clone, secret generation, idempotent re-run, file mode), but
+  never on a real VPS: this environment has no Docker daemon and no outbound SSH.
 - Nothing has been deployed from here: no account was created on any hosting
   provider, no domain registered and no certificate issued.
 - No password-reset email for the admin; recovery is a SQL delete plus a restart

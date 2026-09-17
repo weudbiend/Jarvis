@@ -28,8 +28,10 @@ services:
 
   jarvis-server:
     build:
-      context: ..
-      dockerfile: backend/Dockerfile
+      # The Dockerfile copies go.mod from the context root, so the context is
+      # the backend module, not the repository root.
+      context: ../backend
+      dockerfile: Dockerfile
     restart: unless-stopped
     expose:
       - "8080"

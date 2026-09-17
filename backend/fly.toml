@@ -2,19 +2,24 @@
 # your own. Fly serves https://<app>.fly.dev with a valid certificate it manages,
 # so there is no DNS and no ACME work to do.
 #
+# Run these from this directory (backend/), so the build context matches what
+# the Dockerfile expects:
+#
+#   cd backend
 #   fly launch --no-deploy --copy-config --name jarvis-backend
 #   fly postgres create --name jarvis-db && fly postgres attach jarvis-db
 #   fly secrets set JARVIS_JWT_SECRET=... JARVIS_OPENAI_API_KEY=... \
 #                   JARVIS_ADMIN_USERNAME=... JARVIS_ADMIN_PASSWORD=...
 #   fly deploy
 #
-# `fly postgres attach` sets DATABASE_URL; the [env] block below maps it across.
+# `fly postgres attach` sets DATABASE_URL, which the server reads when
+# JARVIS_DATABASE_URL is unset.
 
 app = "jarvis-backend"
 primary_region = "fra"
 
 [build]
-  dockerfile = "../backend/Dockerfile"
+  dockerfile = "Dockerfile"
 
 [env]
   JARVIS_ADDR = ":8080"
