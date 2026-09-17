@@ -577,13 +577,27 @@ if [[ "$TLS_MODE" == "proxy" ]]; then
 PROXYNEXT
 fi
 
-cat <<NEXT
+if [[ "$TLS_MODE" == "proxy" && "$JARVIS_SITE_ADDRESS" == localhost:* ]]; then
+	# No public hostname yet, so there is no URL an APK could be built against.
+	cat <<NOURL
+    The APK needs a public HTTPS address, which this backend does not have yet.
+    Add the hostname above, then set JARVIS_SITE_ADDRESS in
+    $ENV_FILE and build with that value.
+
+NOURL
+else
+	cat <<NEXT
     Build the APK against this backend:
 
         JARVIS_BACKEND_URL=https://$JARVIS_SITE_ADDRESS/ ./gradlew assembleRelease
 
     or set a repository variable JARVIS_BACKEND_URL with that value and let
     GitHub Actions build it.
+
+NEXT
+fi
+
+cat <<NEXT
 
     Day-to-day:
 
