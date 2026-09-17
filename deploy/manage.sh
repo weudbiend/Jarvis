@@ -16,7 +16,20 @@ readonly BOLD=$'\033[1m' GREEN=$'\033[32m' RED=$'\033[31m' RESET=$'\033[0m'
 
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 
-address() { sed -n 's/^JARVIS_SITE_ADDRESS=//p' "$ENV_FILE" | head -1; }
+address()   { sed -n 's/^JARVIS_SITE_ADDRESS=//p' "$ENV_FILE" | head -1; }
+bind_port() { sed -n 's/^JARVIS_BIND_PORT=//p' "$ENV_FILE" | head -1; }
+
+# Behind an existing web server there is no public HTTPS of our own yet, so the
+# health check goes to the loopback port the backend actually listens on.
+is_proxy_mode() { grep -q '^JARVIS_MODE=proxy' "$ENV_FILE"; }
+
+health_url() {
+	if is_proxy_mode; then
+		echo "http://127.0.0.1:$(bind_port)/health"
+	else
+		echo "https://$(address)/health"
+	fi
+}
 
 # Without a domain the certificate comes from Caddy'"'"'s own CA, which this machine
 # does not trust — so the health check allows it rather than reporting a false
@@ -28,7 +41,7 @@ case "${1:-status}" in
 status)
 	compose ps
 	printf '\n'
-	url="https://$(address)/health"
+	url="$(health_url)"
 	check=(-fsS --max-time 8)
 	is_ip_mode && check+=(-k)
 	if curl "${check[@]}" "$url" >/dev/null 2>&1; then
@@ -37,7 +50,8 @@ status)
 		printf '%s✗ %s does not answer — try: jarvis-logs%s\n' "$RED" "$url" "$RESET"
 	fi
 	# Certificate expiry: the one thing that breaks a working server silently.
-	if command -v openssl >/dev/null; then
+	# In proxy mode the certificate belongs to the web server in front, not to us.
+	if ! is_proxy_mode && command -v openssl >/dev/null; then
 		expiry="$(echo | openssl s_client -servername "$(address)" -connect "$(address)":443 2>/dev/null \
 			| openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
 		[[ -n "$expiry" ]] && printf '  certificate valid until %s\n' "$expiry"
