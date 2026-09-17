@@ -109,7 +109,7 @@ step "Adding the nginx site"
 # One typo — the parent domain instead of the subdomain — would put a second
 # server block on a hostname that already serves a live site, and certbot could
 # then reconfigure the wrong one. Refuse instead.
-conflict="$(grep -rlE "^[[:space:]]*server_name[^;]*[[:space:]]${DOMAIN//./\.}([[:space:];]|$)" \
+conflict="$(grep -RlE "^[[:space:]]*server_name[^;]*[[:space:]]${DOMAIN//./\.}([[:space:];]|$)" \
 	/etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null \
 	| grep -v "jarvis" || true)"
 if [[ -n "$conflict" ]]; then
@@ -276,6 +276,18 @@ if ! certbot "${certbot_args[@]}"; then
 	die "Fix that and run this again."
 fi
 ok "certificate issued"
+
+# Some servers do not serve 443 from server blocks at all: a stream server reads
+# the hostname out of the handshake and forwards the connection to a local port
+# per project. Writing "listen 443 ssl" there asks nginx to bind an address it
+# already binds, which fails and takes every site on the machine down at the
+# next restart. Hand over to the script that joins such a router instead.
+# shellcheck disable=SC2016  # the dollar belongs to nginx
+if grep -RqE '\$ssl_preread_server_name' /etc/nginx 2>/dev/null; then
+	step "Port 443 belongs to a stream router on this server"
+	info "Joining it rather than writing an HTTPS server block."
+	exec bash "$(dirname "$0")/attach-to-sni-router.sh" "$DOMAIN"
+fi
 
 step "Switching the site to HTTPS"
 cp "$SITE_FILE" "$ROLLBACK_FILE"
