@@ -124,6 +124,29 @@ if [[ -e "$SITE_FILE" ]]; then
 	info "kept a backup of the previous jarvis site file"
 fi
 
+# nginx picks the server block by listen address before it looks at the
+# hostname: a block listening on 1.2.3.4:443 wins every connection to that
+# address, even for a name it does not serve. If another project on this server
+# pinned its listen address, a wildcard listen here would answer on loopback and
+# lose every request from outside — the browser would get that project's
+# certificate. So mirror whatever addresses are already pinned.
+pinned_addresses() {
+	local port="$1"
+	nginx -T 2>/dev/null |
+		sed -nE "s/^[[:space:]]*listen[[:space:]]+(\[[0-9a-fA-F:]+\]|[0-9]+(\.[0-9]+){3}):$port([[:space:];].*)?$/\1/p" |
+		grep -vxE '0\.0\.0\.0|\[::\]|\[::0\]|127\.0\.0\.1|\[::1\]' |
+		sort -u
+}
+
+# The extra listen lines for one port, ready to paste into a server block.
+mirrored_listens() {
+	local port="$1" suffix="${2:-}" addr
+	while read -r addr; do
+		[[ -n "$addr" ]] || continue
+		printf '    listen %s:%s%s;\n' "$addr" "$port" "$suffix"
+	done < <(pinned_addresses "$port")
+}
+
 # Phase 1: HTTP only, with the ACME challenge path. The certificate cannot exist
 # before the name is served, so this has to come first.
 write_http_site() {
@@ -132,6 +155,7 @@ write_http_site() {
 server {
     listen 80;
     listen [::]:80;
+$(mirrored_listens 80)
     server_name $DOMAIN;
 
     location /.well-known/acme-challenge/ {
@@ -165,6 +189,7 @@ write_https_site() {
 server {
     listen 80;
     listen [::]:80;
+$(mirrored_listens 80)
     server_name $DOMAIN;
 
     location /.well-known/acme-challenge/ {
@@ -179,6 +204,7 @@ server {
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
+$(mirrored_listens 443 " ssl")
     server_name $DOMAIN;
 
     ssl_certificate     /etc/letsencrypt/live/$DOMAIN/fullchain.pem;
@@ -285,11 +311,23 @@ done
 
 if $served; then
 	ok "nginx serves https://$DOMAIN and reaches the backend"
-	if curl -fsS --max-time 8 "https://$DOMAIN/health" >/dev/null 2>&1; then
-		ok "reachable from the internet too"
-	else
+
+	# The browser asks over the public address, so that is what to look at. A
+	# certificate belonging to another site means another server block is
+	# winning the connection; an empty answer usually just means this machine
+	# cannot reach its own public address, which is normal on many hosts.
+	subject="$(echo | timeout 10 openssl s_client -connect "$PUBLIC_IP:443" -servername "$DOMAIN" 2>/dev/null |
+		openssl x509 -noout -subject 2>/dev/null | sed 's/^subject=//' || true)"
+	if [[ -z "$subject" ]]; then
 		info "This machine could not reach its own public address, which is normal"
 		info "on many hosts. Open https://$DOMAIN/health from your phone to confirm."
+	elif [[ "$subject" == *"$DOMAIN"* ]]; then
+		ok "the internet gets the certificate for $DOMAIN"
+	else
+		warn "from outside, this server hands out a certificate for another site:"
+		info "$subject"
+		info "Another server block is winning port 443. Fix it with:"
+		printf '\n        bash deploy/fix-https.sh %s\n' "$DOMAIN"
 	fi
 else
 	warn "nginx is not serving $DOMAIN over TLS yet. Look at:"
