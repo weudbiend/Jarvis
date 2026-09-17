@@ -68,6 +68,20 @@ done
 # ----------------------------------------------------------------- nginx ----
 
 step "Adding the nginx site"
+
+# One typo — the parent domain instead of the subdomain — would put a second
+# server block on a hostname that already serves a live site, and certbot could
+# then reconfigure the wrong one. Refuse instead.
+conflict="$(grep -rlE "^[[:space:]]*server_name[^;]*[[:space:]]${DOMAIN//./\.}([[:space:];]|$)" \
+	/etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null \
+	| grep -v "jarvis" || true)"
+if [[ -n "$conflict" ]]; then
+	printf '\n'
+	warn "$DOMAIN is already served by:"
+	printf '%s\n' "$conflict" | sed 's/^/        /'
+	die "That hostname belongs to another project. Use a free subdomain instead, e.g. jarvis.$DOMAIN"
+fi
+
 if [[ -e "$SITE_FILE" ]]; then
 	cp "$SITE_FILE" "$SITE_FILE.bak.$(date -u +%Y%m%d%H%M%S)"
 	info "kept a backup of the previous jarvis site file"
