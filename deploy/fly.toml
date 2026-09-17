@@ -1,0 +1,40 @@
+# Fly.io deployment: the shortest path to an HTTPS backend with no domain of
+# your own. Fly serves https://<app>.fly.dev with a valid certificate it manages,
+# so there is no DNS and no ACME work to do.
+#
+#   fly launch --no-deploy --copy-config --name jarvis-backend
+#   fly postgres create --name jarvis-db && fly postgres attach jarvis-db
+#   fly secrets set JARVIS_JWT_SECRET=... JARVIS_OPENAI_API_KEY=... \
+#                   JARVIS_ADMIN_USERNAME=... JARVIS_ADMIN_PASSWORD=...
+#   fly deploy
+#
+# `fly postgres attach` sets DATABASE_URL; the [env] block below maps it across.
+
+app = "jarvis-backend"
+primary_region = "fra"
+
+[build]
+  dockerfile = "../backend/Dockerfile"
+
+[env]
+  JARVIS_ADDR = ":8080"
+  JARVIS_ENV = "production"
+  JARVIS_FREE_DAILY_QUOTA = "500"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

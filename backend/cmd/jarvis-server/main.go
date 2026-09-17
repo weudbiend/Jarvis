@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/weudbiend/jarvis/backend/internal/adminui"
 	"github.com/weudbiend/jarvis/backend/internal/ai"
 	"github.com/weudbiend/jarvis/backend/internal/auth"
 	"github.com/weudbiend/jarvis/backend/internal/config"
@@ -61,6 +62,14 @@ func run() error {
 	}
 	defer limiter.Close()
 
+	adminPanel, err := adminui.New(dataStore, limiter, cfg.JWTSecret, cfg.SecureCookies, logger)
+	if err != nil {
+		return err
+	}
+	if err := adminui.EnsureAdmin(startupCtx, dataStore, cfg.AdminUsername, cfg.AdminPassword, logger); err != nil {
+		return err
+	}
+
 	server := httpapi.NewServer(
 		cfg,
 		dataStore,
@@ -72,6 +81,7 @@ func run() error {
 		ai.NewSearcher(cfg.SearchEndpoint, cfg.SearchAPIKey),
 		limiter,
 		logger,
+		adminPanel.Handler(),
 	)
 
 	httpServer := server.HTTPServer()

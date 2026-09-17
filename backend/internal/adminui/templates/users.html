@@ -1,0 +1,37 @@
+{{define "content"}}
+<main>
+  <h1>Users</h1>
+  <p class="sub">Sorted by spend. People who signed up but never spoke are shown with zeros.</p>
+
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th><th>Plan</th><th>Joined</th><th>Requests</th><th>Tokens</th><th>Cost</th><th>Share</th><th>Last seen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Users}}
+        <tr>
+          <td>{{.Email}}</td>
+          <td class="muted">{{.Plan}}</td>
+          <td class="muted">{{.JoinedAt}}</td>
+          <td>{{int .Requests}}</td>
+          <td>{{count .Tokens}}</td>
+          <td>{{usd .CostUSD}}</td>
+          <td class="muted">{{pct .ShareOfCost}}</td>
+          <td class="muted">{{.LastRequestAt}}</td>
+        </tr>
+        {{else}}
+        <tr><td colspan="8" class="muted">No users yet.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pager">
+    {{if gt .Page 1}}<a href="/admin/users?page={{.PrevPage}}">← Previous</a>{{end}}
+    {{if .HasNext}}<a href="/admin/users?page={{.NextPage}}">Next →</a>{{end}}
+  </div>
+</main>
+{{end}}

@@ -1,0 +1,85 @@
+{{define "content"}}
+<main>
+  <h1>Overview</h1>
+  <p class="sub">Everything below is measured server-side from the AI provider's own token counts.</p>
+
+  <div class="tiles">
+    <div class="tile">
+      <div class="label">Users</div>
+      <div class="value">{{.Overview.TotalUsers}}</div>
+      <div class="hint">{{.Overview.NewUsers7d}} new in 7 days</div>
+    </div>
+    <div class="tile">
+      <div class="label">Active (7 days)</div>
+      <div class="value">{{.Overview.ActiveUsers7d}}</div>
+      <div class="hint">people who actually spoke to JARVIS</div>
+    </div>
+    <div class="tile">
+      <div class="label">Total spend</div>
+      <div class="value">{{usd .Overview.TotalCostUSD}}</div>
+      <div class="hint">{{usd .Overview.Cost30dUSD}} in 30 days · {{usd .Overview.CostTodayUSD}} today</div>
+    </div>
+    <div class="tile">
+      <div class="label">Requests</div>
+      <div class="value">{{int .Overview.TotalRequests}}</div>
+      <div class="hint">AI calls, all time</div>
+    </div>
+    <div class="tile">
+      <div class="label">Tokens in</div>
+      <div class="value">{{count .Overview.InputTokens}}</div>
+    </div>
+    <div class="tile">
+      <div class="label">Tokens out</div>
+      <div class="value">{{count .Overview.OutputTokens}}</div>
+    </div>
+  </div>
+
+  <h2>Spend per day · last {{.Days}} days</h2>
+  <div class="card">
+    {{if .Chart.Empty}}
+      <p class="muted">No spend recorded yet.</p>
+    {{else}}
+      <svg class="chart" viewBox="0 0 {{.Chart.Width}} {{.Chart.Height}}" role="img"
+           aria-label="Daily AI spend over the last {{.Days}} days, peaking at {{.Chart.MaxLabel}}">
+        {{range .Chart.Bars}}
+          <rect class="bar" x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}" rx="4">
+            <title>{{.Tooltip}}</title>
+          </rect>
+          {{if .Label}}<text class="value" x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="middle">{{.Label}}</text>{{end}}
+          {{if .AxisLabel}}<text x="{{.AxisX}}" y="{{$.Chart.Height}}" text-anchor="middle">{{.AxisLabel}}</text>{{end}}
+        {{end}}
+        <line class="baseline" x1="0" y1="{{.Chart.Baseline}}" x2="{{.Chart.Width}}" y2="{{.Chart.Baseline}}" />
+      </svg>
+      <p class="muted" style="font-size:12px">Hover a bar for that day's cost, requests and tokens.</p>
+    {{end}}
+  </div>
+
+  <h2>Biggest spenders</h2>
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th><th>Requests</th><th>Tokens</th><th>Cost</th><th>Share</th><th>Last seen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Top}}
+        <tr>
+          <td>{{.Email}}</td>
+          <td>{{int .Requests}}</td>
+          <td>{{count .Tokens}}</td>
+          <td>{{usd .CostUSD}}</td>
+          <td class="muted">{{pct .ShareOfCost}}</td>
+          <td class="muted">{{.LastRequestAt}}</td>
+        </tr>
+        {{else}}
+        <tr><td colspan="6" class="muted">No users yet.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+    <p style="margin:14px 0 0"><a href="/admin/users">See every user →</a></p>
+  </div>
+
+  <footer>Costs are estimates from the model's published prices, for steering — not an invoice.</footer>
+</main>
+{{end}}

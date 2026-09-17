@@ -2,6 +2,8 @@
 package auth
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"time"
 
@@ -67,4 +69,15 @@ func (t *TokenIssuer) Parse(token string) (*Claims, error) {
 		return nil, ErrInvalidToken
 	}
 	return claims, nil
+}
+
+// Derive produces a purpose-specific key from the master secret.
+//
+// Different subsystems (device tokens, the operator panel's cookies) must not
+// share a signing key, so that a value signed for one can never be replayed
+// against the other.
+func Derive(secret []byte, purpose string) []byte {
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(purpose))
+	return mac.Sum(nil)
 }

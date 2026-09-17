@@ -73,6 +73,9 @@ that document's:
 | Model routing and cost estimates | IMPLEMENTED · UNIT-TESTED | Unknown models report zero rather than a guess. |
 | WebSocket / streaming responses | NOT IMPLEMENTED | §65 says use it only where it earns its place; tool-calling turns are short and TTS starts at the end of the turn. Revisit for long answers. |
 | Devices and session revocation tables | PARTIALLY IMPLEMENTED | Migration 0002 creates them; no endpoint writes to them yet. |
+| Operator panel (login, overview, per-user spend, credential editing) | IMPLEMENTED · UNIT-TESTED | 11 tests: auth, CSRF, session forgery and expiry, credential change, chart. Never opened in a browser. |
+| Public download page | IMPLEMENTED · UNTESTED | Served at `/`; the download URL comes from `JARVIS_DOWNLOAD_URL`. |
+| Deployment with automatic HTTPS | IMPLEMENTED · UNTESTED | Caddy + compose for a VPS, `fly.toml` for Fly.io. Never deployed from here. |
 
 ## Excluded by instruction
 
@@ -111,8 +114,10 @@ that document's:
 ./gradlew bundleRelease        # expect: app/build/outputs/bundle/release/app-release.aab
 ```
 
-Then follow the device checklist in `docs/BUILDING.md` and update the rows above
+Then follow the device checklist in `docs/BUILD_APK.md` and update the rows above
 to VERIFIED ON DEVICE only for what was actually observed.
+
+The remaining work, ordered by what blocks what, is in `docs/WHATS_MISSING.md`.
 
 *Expected first failures on a real build*
 

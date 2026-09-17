@@ -1,0 +1,16 @@
+{{define "content"}}
+<main class="login">
+  <h1>JARVIS admin</h1>
+  <p class="sub">Operator panel. This is not a JARVIS user account.</p>
+  {{if .Error}}<div class="error">{{.Error}}</div>{{end}}
+  <form method="post" action="/admin/login">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" autocomplete="username" value="{{.Username}}" autofocus required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p></p>
+    <button type="submit">Sign in</button>
+  </form>
+</main>
+{{end}}

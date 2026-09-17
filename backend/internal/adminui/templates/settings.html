@@ -1,0 +1,35 @@
+{{define "content"}}
+<main>
+  <h1>Admin account</h1>
+  <p class="sub">Change the operator username or password. The current password is always required.</p>
+
+  {{if .Notice}}<div class="notice">{{.Notice}}</div>{{end}}
+  {{if .Error}}<div class="error">{{.Error}}</div>{{end}}
+
+  <div class="card" style="max-width:460px">
+    <form method="post" action="/admin/settings">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" value="{{.Admin.Username}}" required>
+
+      <label for="new_password">New password <span class="muted">(leave empty to keep the current one)</span></label>
+      <input id="new_password" name="new_password" type="password" autocomplete="new-password">
+
+      <label for="confirm_password">Repeat new password</label>
+      <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password">
+
+      <label for="current_password">Current password</label>
+      <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+
+      <p></p>
+      <button type="submit">Save</button>
+    </form>
+  </div>
+
+  <footer>
+    Passwords need at least 8 characters with a letter and a digit, and are stored as bcrypt hashes.
+    Saving signs out every other session.
+  </footer>
+</main>
+{{end}}

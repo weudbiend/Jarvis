@@ -19,7 +19,9 @@ release-signing.properties
 .env
 .env.*
 !.env.example
+!.env.deploy.example
 backend/.env
+deploy/.env
 
 # IDE
 .idea/

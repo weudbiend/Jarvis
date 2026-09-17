@@ -20,6 +20,9 @@ type Server struct {
 	searcher  *ai.Searcher
 	limiter   ratelimit.Limiter
 	logger    *slog.Logger
+	// The operator panel, mounted under /admin. Optional: the API serves fine
+	// without it.
+	admin http.Handler
 }
 
 func NewServer(
@@ -30,6 +33,7 @@ func NewServer(
 	searcher *ai.Searcher,
 	limiter ratelimit.Limiter,
 	logger *slog.Logger,
+	admin http.Handler,
 ) *Server {
 	return &Server{
 		cfg:       cfg,
@@ -39,6 +43,7 @@ func NewServer(
 		searcher:  searcher,
 		limiter:   limiter,
 		logger:    logger,
+		admin:     admin,
 	}
 }
 
@@ -65,6 +70,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/memory/{id}", s.authenticate(s.handleDeleteMemory))
 
 	mux.HandleFunc("GET /api/v1/usage", s.authenticate(s.handleUsage))
+
+	// The public download page (README §71) and the operator panel.
+	mux.HandleFunc("GET /{$}", s.handleLanding)
+	if s.admin != nil {
+		mux.Handle("/admin", s.admin)
+		mux.Handle("/admin/", s.admin)
+	}
 
 	return s.withRecovery(s.withLogging(mux))
 }

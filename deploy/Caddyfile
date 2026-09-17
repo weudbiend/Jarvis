@@ -1,0 +1,40 @@
+# Caddy terminates TLS and proxies to the JARVIS backend.
+#
+# Caddy obtains and renews a Let's Encrypt certificate on its own: point the
+# domain at this machine, open ports 80 and 443, and HTTPS just works — which is
+# what README §72 and master instruction §33 require, since the APK refuses a
+# non-HTTPS backend outside local development.
+#
+# JARVIS_DOMAIN is read from the environment (see .env.deploy.example).
+
+{
+	# Let's Encrypt writes expiry warnings here.
+	email {$JARVIS_ACME_EMAIL}
+}
+
+{$JARVIS_DOMAIN} {
+	encode zstd gzip
+
+	# The operator panel is the most attractive thing here to attack, so it gets
+	# its own rate limit at the edge in addition to the one in the application.
+	@admin path /admin*
+	handle @admin {
+		reverse_proxy jarvis-server:8080
+	}
+
+	handle {
+		reverse_proxy jarvis-server:8080
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

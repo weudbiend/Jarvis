@@ -4,6 +4,49 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — operator panel, deployment, distribution
+
+**Why:** the backend had no way to see who uses JARVIS or what it costs, and no
+way to be reached over HTTPS — so the APK could not talk to it at all.
+
+### Added
+
+- **Operator panel** at `/admin` (`backend/internal/adminui`): sign-in with
+  bcrypt and a signed, `HttpOnly`/`Secure`/`SameSite=Strict` session cookie;
+  CSRF token on every form; sign-in rate limiting; overview of users, active
+  users, requests, tokens and spend (today / 30 days / all time); a 14-day spend
+  chart; per-user breakdown with share of total cost; and editing of the admin
+  username and password, which requires the current password and signs out every
+  other session.
+  *Modules: `backend/internal/adminui`, `backend/internal/store` (admins, stats),
+  migration 0003.*
+- **Public download page** at `/` with install instructions and a plain summary
+  of what leaves the device (README §71).
+- **Deployment** (`deploy/`): Caddy with automatic Let's Encrypt certificates
+  plus a production compose file for a VPS, and `fly.toml` for a Fly.io deploy
+  that needs no domain of its own. The server now also reads `DATABASE_URL`,
+  `REDIS_URL` and `PORT`, which is what makes hosted platforms work unmodified.
+- **Docs**: `docs/DEPLOYMENT.md` (free domain, HTTPS, panel, lockout recovery),
+  `docs/BUILD_APK.md` (Actions-as-build-server for someone coming from Expo, and
+  a local SDK-only path), `docs/WHATS_MISSING.md` (what still blocks a working
+  beta, in order).
+
+### Tests performed
+
+- 11 new Go tests for the panel: unauthenticated access, sign-in, wrong password,
+  missing CSRF token, credential change with and without the current password,
+  session invalidation after a change, forged and expired cookies, bootstrap
+  idempotence, and chart geometry. Full Go suite, `go vet` and `gofmt` pass.
+
+### Limitations
+
+- The panel has never been opened in a browser — only exercised through
+  `httptest`.
+- Nothing has been deployed from here: no account was created on any hosting
+  provider, no domain registered and no certificate issued.
+- No password-reset email for the admin; recovery is a SQL delete plus a restart
+  (documented in `docs/DEPLOYMENT.md`).
+
 ## Unreleased — conformance pass against the master AI coding instruction
 
 **Why:** the 92-section engineering contract (`JARVIS_Master_AI_Coding_Instruction`)

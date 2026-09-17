@@ -29,15 +29,26 @@ type Config struct {
 	RateLimitPerMin int
 	FreeDailyQuota  int
 	Environment     string
+
+	// First-run credentials for the operator panel. Used only while the admins
+	// table is empty; afterwards the panel manages its own credentials.
+	AdminUsername string
+	AdminPassword string
+	// False only for plain-HTTP local development.
+	SecureCookies bool
+
+	// Shown on the public download page (README §71).
+	DownloadURL string
+	AppVersion  string
 }
 
 // Load reads configuration and fails loudly when something required is missing,
 // rather than starting a server that cannot serve.
 func Load() (Config, error) {
 	cfg := Config{
-		Addr:            env("JARVIS_ADDR", ":8080"),
-		DatabaseURL:     os.Getenv("JARVIS_DATABASE_URL"),
-		RedisURL:        os.Getenv("JARVIS_REDIS_URL"),
+		Addr:            listenAddr(),
+		DatabaseURL:     firstSet("JARVIS_DATABASE_URL", "DATABASE_URL"),
+		RedisURL:        firstSet("JARVIS_REDIS_URL", "REDIS_URL"),
 		TokenTTL:        envDuration("JARVIS_TOKEN_TTL", 720*time.Hour),
 		OpenAIKey:       os.Getenv("JARVIS_OPENAI_API_KEY"),
 		OpenAIBaseURL:   env("JARVIS_OPENAI_BASE_URL", "https://api.openai.com/v1"),
@@ -49,7 +60,12 @@ func Load() (Config, error) {
 		RateLimitPerMin: envInt("JARVIS_RATE_LIMIT_PER_MIN", 60),
 		FreeDailyQuota:  envInt("JARVIS_FREE_DAILY_QUOTA", 500),
 		Environment:     env("JARVIS_ENV", "development"),
+		AdminUsername:   os.Getenv("JARVIS_ADMIN_USERNAME"),
+		AdminPassword:   os.Getenv("JARVIS_ADMIN_PASSWORD"),
+		DownloadURL:     os.Getenv("JARVIS_DOWNLOAD_URL"),
+		AppVersion:      os.Getenv("JARVIS_APP_VERSION"),
 	}
+	cfg.SecureCookies = cfg.IsProduction() || env("JARVIS_SECURE_COOKIES", "") == "true"
 
 	secret := os.Getenv("JARVIS_JWT_SECRET")
 	if len(secret) < 32 {
@@ -58,7 +74,7 @@ func Load() (Config, error) {
 	cfg.JWTSecret = []byte(secret)
 
 	if cfg.DatabaseURL == "" {
-		return Config{}, errors.New("JARVIS_DATABASE_URL must be set")
+		return Config{}, errors.New("JARVIS_DATABASE_URL (or DATABASE_URL) must be set")
 	}
 	if cfg.OpenAIKey == "" && cfg.Environment == "production" {
 		return Config{}, errors.New("JARVIS_OPENAI_API_KEY must be set in production")
@@ -67,6 +83,28 @@ func Load() (Config, error) {
 }
 
 func (c Config) IsProduction() bool { return strings.EqualFold(c.Environment, "production") }
+
+// listenAddr honours PORT, which most hosted platforms set for you.
+func listenAddr() string {
+	if addr := os.Getenv("JARVIS_ADDR"); addr != "" {
+		return addr
+	}
+	if port := os.Getenv("PORT"); port != "" {
+		return ":" + port
+	}
+	return ":8080"
+}
+
+// firstSet returns the first non-empty variable, so our own name wins and the
+// platform's name still works.
+func firstSet(keys ...string) string {
+	for _, key := range keys {
+		if value := os.Getenv(key); value != "" {
+			return value
+		}
+	}
+	return ""
+}
 
 func env(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
