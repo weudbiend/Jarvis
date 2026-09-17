@@ -13,17 +13,20 @@
 #      on 1.2.3.4:443 wins every connection to that address, even for a name it
 #      does not serve.
 #
-#   2. A process from an older generation still holds the listening socket. A
+#   2. A master from an older generation still holds the listening socket. A
 #      binary upgrade (the USR2 signal package upgrades use) leaves the previous
 #      master running with the sockets inherited; it keeps accepting
 #      connections, and it has never seen the new site. nginx -T and systemctl
 #      only ever talk to the current one, so both look perfectly healthy.
 #
-# Only processes that actually hold the listening socket are ever signalled, and
-# only when they are host processes outside the nginx unit. Anything running in
-# a container belongs to another project and is left alone — listing processes
-# with ps is not enough to tell the difference, because a container's processes
-# are visible on the host too.
+# What gets signalled is narrow on purpose. A process is only a candidate when
+# it holds the listening socket (anything else cannot be answering, however much
+# its command line looks like nginx), runs on the host rather than in a
+# container (another project's nginx is visible on the host too, and listing
+# processes with ps cannot tell the difference), is a master (retiring a worker
+# only makes its master spawn a replacement), and is not the MainPID systemd
+# manages (a leftover master is often still inside the unit's cgroup, so unit
+# membership does not separate the two).
 
 set -euo pipefail
 
@@ -69,16 +72,18 @@ sample_correct() {
 	printf '%s' "$hits"
 }
 
-# The pids actually holding a listening socket on this port. This is the only
-# list worth acting on: a process that does not hold the socket cannot be
-# answering, however much its command line looks like nginx.
+# The pids holding a listening socket on this port.
 socket_holders() {
 	ss -tlnpH "sport = :$1" 2>/dev/null |
 		grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -un
 }
 
-# A container's processes are visible on the host, so the cgroup is what tells
-# host from container. Empty means the host.
+cmdline_of() {
+	tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null || true
+}
+
+# Empty means the host; a container's processes are visible here too, and their
+# cgroup is what tells them apart.
 container_of() {
 	local line
 	line="$(tr '\0' ' ' < "/proc/$1/cgroup" 2>/dev/null || true)"
@@ -88,21 +93,29 @@ container_of() {
 	esac
 }
 
-# The pids systemd counts as part of the nginx unit.
+role_of() {
+	case "$(cmdline_of "$1")" in
+	*"master process"*) printf 'master' ;;
+	*"worker process"*) printf 'worker' ;;
+	*"cache manager"*) printf 'cache' ;;
+	*) printf 'other' ;;
+	esac
+}
+
+# The pid every systemctl reload goes to.
+main_pid() {
+	systemctl show -p MainPID --value nginx 2>/dev/null | tr -d '[:space:]'
+}
+
+# The pids systemd counts as part of the unit — printed for context only; a
+# leftover master is frequently still in there.
 service_pids() {
 	local f
 	for f in /sys/fs/cgroup/system.slice/nginx.service/cgroup.procs \
 		/sys/fs/cgroup/systemd/system.slice/nginx.service/cgroup.procs; do
 		[[ -r "$f" ]] && { cat "$f"; return; }
 	done
-	systemctl show -p MainPID --value nginx 2>/dev/null || true
-}
-
-describe() {
-	local pid="$1" where
-	where="$(container_of "$pid")"
-	printf '%s  %-10s %s\n' "$pid" "${where:-host}" \
-		"$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-60)"
+	main_pid
 }
 
 # Addresses another block pinned on this port. Wildcards are skipped: the JARVIS
@@ -131,32 +144,42 @@ fi
 step "Who holds port 443"
 mapfile -t holders < <(socket_holders 443)
 [[ ${#holders[@]} -gt 0 ]] || die "Nothing holds port 443 — is nginx running?"
+MAIN_PID="$(main_pid || true)"
 mapfile -t unit_pids < <(service_pids)
 unit_list=" ${unit_pids[*]} "
+
+printf '    %-8s %-10s %-7s %-6s %s\n' PID WHERE ROLE UNIT COMMAND
 for pid in "${holders[@]}"; do
-	mark="  "
-	[[ "$unit_list" == *" $pid "* ]] && mark="* "
-	printf '    %s%s\n' "$mark" "$(describe "$pid")"
+	in_unit="no"
+	[[ "$unit_list" == *" $pid "* ]] && in_unit="yes"
+	[[ "$pid" == "$MAIN_PID" ]] && in_unit="MAIN"
+	printf '    %-8s %-10s %-7s %-6s %s\n' \
+		"$pid" "$(container_of "$pid")host" "$(role_of "$pid")" "$in_unit" \
+		"$(cmdline_of "$pid" | cut -c1-48)"
 done
 info ""
-info "* = part of the nginx.service unit, the one systemctl reloads"
+info "MAIN = the pid systemctl reloads. A master that is not MAIN is left over"
+info "from a binary upgrade and still answers with the configuration it started"
+info "with."
 
-# Stale holders: on the host, outside the unit. Container processes belong to
-# other projects and are never touched.
+# A leftover listener: holds the socket, on the host, a master, and not MainPID.
 stale=()
 for pid in "${holders[@]}"; do
-	[[ "$unit_list" == *" $pid "* ]] && continue
+	[[ "$pid" == "$MAIN_PID" ]] && continue
 	[[ -n "$(container_of "$pid")" ]] && continue
+	[[ "$(role_of "$pid")" == "master" ]] || continue
 	stale+=("$pid")
 done
 
 repaired=0
 
 if [[ ${#stale[@]} -gt 0 ]]; then
-	step "Retiring the host processes that hold 443 outside the nginx unit"
+	step "Retiring the leftover master(s): ${stale[*]}"
 	if ! nginx -T 2>/dev/null | grep -q "server_name $DOMAIN;"; then
 		die "The current configuration does not serve $DOMAIN — run deploy/add-domain.sh first."
 	fi
+	[[ -n "$MAIN_PID" && "$MAIN_PID" != "0" ]] ||
+		die "systemd does not report a MainPID for nginx — not signalling anything."
 	for pid in "${stale[@]}"; do
 		if [[ $DRY_RUN -eq 1 ]]; then
 			info "would ask $pid to finish its connections and exit"
@@ -167,6 +190,7 @@ if [[ ${#stale[@]} -gt 0 ]]; then
 		repaired=1
 	done
 	if [[ $DRY_RUN -eq 0 ]]; then
+		left=0
 		for _ in $(seq 1 20); do
 			mapfile -t holders < <(socket_holders 443)
 			left=0
@@ -184,7 +208,7 @@ if [[ ${#stale[@]} -gt 0 ]]; then
 	fi
 else
 	info ""
-	info "Every holder is either the nginx unit or a container — no stale host process."
+	info "No leftover master: every holder is MainPID, a worker, or a container."
 fi
 
 # -------------------------------------------- cause 1: a pinned address ----
@@ -246,7 +270,7 @@ if [[ $hits -eq 10 ]]; then
 	printf '\n%s%sOpen https://%s in the browser again.%s\n\n' "$GREEN" "$BOLD" "$DOMAIN" "$RESET"
 elif [[ $hits -gt 0 ]]; then
 	warn "$hits of 10 — something is still sharing port 443."
-	info "Open connections keep a retired process alive; wait a minute and run this again."
+	info "Open connections keep a retired master alive; wait a minute and run this again."
 	exit 1
 else
 	warn "still ${subject:-no answer}."
