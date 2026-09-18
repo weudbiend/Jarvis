@@ -61,15 +61,6 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --console=plain --continue 2>&1 | tee -a build.log
 
-      # What actually went wrong, at the end of the log where it can be found.
-      - name: Why it failed
-        if: failure()
-        run: |
-          echo "=== compiler errors ==="
-          grep -nE "^e: |error: |^> Task .* FAILED|Execution failed for task" build.log | head -60 || true
-          echo "=== what went wrong ==="
-          sed -n '/What went wrong/,/^\* Try/p' build.log | head -40 || true
-
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -95,3 +86,13 @@ jobs:
           path: "**/build/reports/tests/**"
           if-no-files-found: ignore
           retention-days: 7
+
+      # The last step on purpose: whatever prints after this pushes the errors
+      # back out of reach of anyone reading the tail of the log.
+      - name: Why it failed
+        if: failure()
+        run: |
+          echo "=== compiler errors ==="
+          grep -hE "^e: " build.log | sed 's|file:///home/runner/work/Jarvis/Jarvis/||' | sort -u | head -40 || true
+          echo "=== failing tasks ==="
+          grep -hE "^> Task .* FAILED" build.log | sort -u | head -20 || true
