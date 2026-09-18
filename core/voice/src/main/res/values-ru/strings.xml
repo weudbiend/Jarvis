@@ -27,6 +27,7 @@
     <string name="assistant_ambiguous_target">%1$s Кого именно вы имели в виду?</string>
     <string name="assistant_network_unavailable">Сейчас нет подключения к сети.</string>
     <string name="assistant_tool_failed">Не получилось: %1$s</string>
+    <string name="assistant_server_too_old">Сервер старее этого приложения и отклоняет его запросы. Выполните jarvis-update на сервере и попробуйте снова.</string>
     <string name="assistant_wake_word_stopped">Я перестал слушать ключевое слово — распознавание речи всё время срывалось. Проверьте связь и включите его снова.</string>
 
     <string-array name="assistant_wake_acknowledged">

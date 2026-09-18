@@ -26,14 +26,14 @@ class JarvisAssistantService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         return when (intent?.action) {
             ACTION_STOP -> {
-                controller?.stopWakeWordListening()
+                controller(build = false)?.stopWakeWordListening()
                 stopSelf()
                 START_NOT_STICKY
             }
 
             else -> {
                 startForegroundWithNotification()
-                controller?.startWakeWordListening()
+                controller(build = true)?.startWakeWordListening()
                 START_STICKY
             }
         }
@@ -45,7 +45,7 @@ class JarvisAssistantService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        controller?.stopWakeWordListening()
+        controller(build = false)?.stopWakeWordListening()
         super.onDestroy()
     }
 
@@ -120,11 +120,33 @@ class JarvisAssistantService : LifecycleService() {
         const val ACTION_STOP = "uz.jarvis.action.STOP_LISTENING"
 
         /**
-         * Set once at wiring time. The service is started by the OS, so it
-         * cannot be constructed with its dependencies.
+         * Builds the controller on demand. Set once at wiring time, because the
+         * service is started by the OS and cannot be constructed with its
+         * dependencies.
+         *
+         * A provider rather than an instance: resolving it builds the app's
+         * whole dependency graph, and doing that at process start delayed the
+         * accessibility service's connection badly enough for the phone to call
+         * it broken. Only a service that is actually starting needs it.
          */
         @Volatile
-        var controller: VoiceSessionController? = null
+        var controllerProvider: (() -> VoiceSessionController)? = null
+
+        /** The controller, once anything has needed one. */
+        @Volatile
+        private var resolved: VoiceSessionController? = null
+
+        /**
+         * @param build whether to construct the controller when none exists
+         *   yet. False on the stopping paths: building the graph to switch off
+         *   something that was never switched on is pure cost, and it happens
+         *   on exactly the process starts this indirection exists to keep cheap.
+         */
+        private fun controller(build: Boolean): VoiceSessionController? {
+            resolved?.let { return it }
+            if (!build) return null
+            return controllerProvider?.invoke()?.also { resolved = it }
+        }
 
         /**
          * Asks the wake-word service to run. Returns false when Android would

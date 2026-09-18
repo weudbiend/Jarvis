@@ -316,8 +316,15 @@ class AppContainer(private val context: Context) {
         deviceModel = android.os.Build.MODEL,
     )
 
-    /** Keeps the foreground wake-word service in step with the user's setting. */
-    fun observeWakeWordPreference() {
+    /**
+     * Keeps the foreground wake-word service in step with the user's setting.
+     *
+     * Started from [init] rather than by the application class, because this
+     * graph is now built on first use: nothing would call it at process start
+     * any more, and the setting has to be followed from the moment there is
+     * anything to follow it with.
+     */
+    private fun observeWakeWordPreference() {
         appScope.launch {
             settingsRepository.observe().collect { syncWakeWordService(it.voice.wakeWordEnabled) }
         }
@@ -353,6 +360,17 @@ class AppContainer(private val context: Context) {
             @Suppress("DEPRECATION")
             android.telephony.SmsManager.getDefault()
         }
+
+    /**
+     * Last in the class on purpose.
+     *
+     * An `init` block runs where it is written, so one placed above these
+     * properties would call into fields that are still null. Everything the
+     * wake-word observer touches is declared by this point.
+     */
+    init {
+        observeWakeWordPreference()
+    }
 
     private companion object {
         const val TAG = "AppContainer"

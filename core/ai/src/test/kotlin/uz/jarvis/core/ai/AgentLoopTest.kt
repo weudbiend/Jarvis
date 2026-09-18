@@ -191,6 +191,15 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `a server that rejects the request is named as out of date`() = runTest {
+        // 400 on an assistant turn means the deployed server does not
+        // understand a field this app sends. Showing the number sent people
+        // looking at the phone, where there is nothing to fix.
+        val reply = messageAfterFailure(AssistantGatewayFailure.ServerTooOld())
+        assertEquals(LocalMessageId.SERVER_TOO_OLD, (reply as AssistantMessage.Local).id)
+    }
+
+    @Test
     fun `an unexpected status code is reported with its number`() = runTest {
         val reply = messageAfterFailure(AssistantGatewayFailure.ServerError(503)) as AssistantMessage.Local
         assertEquals(LocalMessageId.SERVER_ERROR, reply.id)

@@ -88,6 +88,9 @@ enum class LocalMessageId {
     /** The backend answered 5xx. Argument: the status code. */
     SERVER_ERROR,
 
+    /** The backend answered 400: it is older than this app and rejects its requests. */
+    SERVER_TOO_OLD,
+
     /** Several tool calls failed in a row. */
     RETRIES_EXHAUSTED,
 

@@ -40,6 +40,7 @@ class AndroidAssistantMessages(private val context: Context) : AssistantMessageR
         LocalMessageId.QUOTA_REACHED -> string(R.string.assistant_quota_reached, arguments)
         LocalMessageId.AI_UNAVAILABLE -> string(R.string.assistant_ai_unavailable, arguments)
         LocalMessageId.SERVER_ERROR -> string(R.string.assistant_server_error, arguments)
+        LocalMessageId.SERVER_TOO_OLD -> string(R.string.assistant_server_too_old, arguments)
         LocalMessageId.RETRIES_EXHAUSTED -> string(R.string.assistant_retries_exhausted, arguments)
         LocalMessageId.STEP_LIMIT_REACHED -> string(R.string.assistant_step_limit, arguments)
         LocalMessageId.TIME_BUDGET_REACHED -> string(R.string.assistant_time_budget, arguments)

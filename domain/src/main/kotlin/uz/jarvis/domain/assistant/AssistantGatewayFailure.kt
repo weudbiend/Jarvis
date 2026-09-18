@@ -26,6 +26,17 @@ sealed class AssistantGatewayFailure(
     /** 502: the backend is healthy but its AI provider is not. */
     class AiUnavailable : AssistantGatewayFailure("ai provider unavailable")
 
+    /**
+     * 400: the server rejected the request itself.
+     *
+     * In practice this means one thing. The app and the server are released
+     * separately, so an APK can carry fields a deployed server has never heard
+     * of — and a server that rejects those answers 400 to every single turn.
+     * Reporting the number left the user staring at "error 400" with no way to
+     * know the fix is on the server, not the phone.
+     */
+    class ServerTooOld : AssistantGatewayFailure("the server rejected the request")
+
     /** Any other 4xx or 5xx. */
     class ServerError(val code: Int) : AssistantGatewayFailure("server error $code")
 }

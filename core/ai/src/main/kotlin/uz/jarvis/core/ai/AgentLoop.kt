@@ -550,6 +550,7 @@ class AgentLoop(
         is AssistantGatewayFailure.NotSignedIn -> AssistantMessage.local(LocalMessageId.NOT_SIGNED_IN)
         is AssistantGatewayFailure.QuotaReached -> AssistantMessage.local(LocalMessageId.QUOTA_REACHED)
         is AssistantGatewayFailure.AiUnavailable -> AssistantMessage.local(LocalMessageId.AI_UNAVAILABLE)
+        is AssistantGatewayFailure.ServerTooOld -> AssistantMessage.local(LocalMessageId.SERVER_TOO_OLD)
         is AssistantGatewayFailure.ServerError ->
             AssistantMessage.local(LocalMessageId.SERVER_ERROR, error.code.toString())
         else -> AssistantMessage.local(LocalMessageId.BACKEND_UNREACHABLE)

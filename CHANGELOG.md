@@ -4,6 +4,59 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — the three things the rest of the project stands on
+
+**Why:** a report from daily use, in the user's own order of importance. The
+microphone opened and closed every couple of seconds with a sound, forever, and
+nothing was ever recognised. Every message came back 400. And the accessibility
+service, enabled and switched on, was reported by the phone as "not working
+correctly".
+
+### Fixed
+
+- **The noise was ours.** The user described it exactly: a level sliding up, then
+  back down, every two seconds. That is the volume panel, and `RecognitionCue`
+  was opening it — it muted the system and notification streams around every
+  recogniser session to hide the platform's chime, and muting a stream *is* a
+  volume change. On a loop that restarts the recogniser every few seconds it did
+  not hide a sound, it made one, and the previous release doubled it by adding a
+  second window at the end of each session. The class is deleted. A vendor chime
+  we cannot silence is quieter than a volume slider we can.
+- **The accessibility service was starved at process start.** This process is
+  usually started *by the system* — to bind that very service — and
+  `Application.onCreate` built the entire dependency graph first, on the main
+  thread: the keystore, the database, the HTTP client, every tool. A service that
+  takes too long to connect is one the phone reports as broken while its switch
+  still reads as on. The graph is built on first use now: the activity opening,
+  or the wake-word service actually starting. `onCreate` assigns two lambdas.
+- **The service also asked for more than it used.** It subscribed to view-clicked
+  and view-focused events nothing handled, and to `flagRetrieveInteractiveWindows`
+  although the controller only ever reads `rootInActiveWindow`. Its coalescing
+  window was 200ms, which wakes a service for practically every animation frame in
+  every app on the phone; it is 500ms now, still well inside the agent's own
+  settle time.
+- **400 said nothing useful.** It has one cause in practice — the deployed server
+  is older than the app and rejects a field it does not know — so it now says so,
+  and names `jarvis-update` as the fix, instead of printing a number that sends
+  people looking at the phone.
+
+### Not done
+
+- The recogniser's own chime, where a device plays one, is untouched. Suppressing
+  it is what caused this, and the honest fix is not to restart the recogniser
+  every few seconds at all — a keyword model that runs on the device, which
+  `WakeWordDetector` stays an interface for.
+- Whether the accessibility service now survives has not been observed on a
+  phone. Vendor battery policy can kill the process regardless of how cheap its
+  startup is; that part is outside the app.
+
+### Tested
+
+- `go test ./...` green. 77 Kotlin tests across the pure-JVM modules, one new:
+  a 400 is reported as an out-of-date server rather than a status code.
+- The Android modules are not compiled here (this environment's network policy
+  blocks `dl.google.com`); CI builds them.
+
 ## Unreleased — a newer app must not brick against an older server
 
 **Why:** the new APK answered every message with "Сервер ответил ошибкой 400",

@@ -130,6 +130,7 @@ class BackendAssistantGateway(
      * reported with its number rather than guessed at.
      */
     private fun failureFor(code: Int): AssistantGatewayFailure = when (code) {
+        400 -> AssistantGatewayFailure.ServerTooOld()
         401 -> AssistantGatewayFailure.NotSignedIn()
         429 -> AssistantGatewayFailure.QuotaReached()
         502 -> AssistantGatewayFailure.AiUnavailable()
