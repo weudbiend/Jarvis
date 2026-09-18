@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -25,9 +26,14 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-    arg("room.incremental", "true")
+// The Room Gradle plugin owns the schema export, rather than a raw KSP argument.
+// With org.gradle.parallel=true the debug and release KSP tasks run at the same
+// time, and a bare room.schemaLocation points both at one file: one task reads
+// what the other is halfway through writing and the build dies on "Empty schema
+// file". The plugin gives each variant its own directory and declares the
+// directory as a task output, so Gradle also stops treating it as untracked.
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
