@@ -56,6 +56,17 @@ class AssistantOverlay(private val context: Context) {
     val isShowing: Boolean get() = root != null
 
     /**
+     * Whether the user is in the middle of using the panel.
+     *
+     * A panel that takes itself away while somebody is typing into it is worse
+     * than one that never appeared: the half-written message goes with it. So
+     * the keyboard being open here, or any text left in the field, holds the
+     * panel until they are done — see the dismissal in JarvisAssistantService.
+     */
+    val isEngaged: Boolean
+        get() = isShowing && (focusable || !input?.text?.toString().isNullOrBlank())
+
+    /**
      * Puts the panel on screen, or does nothing if it is already there.
      *
      * @param onSubmit text the user typed into the panel.

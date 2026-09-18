@@ -264,10 +264,59 @@ class AccessibilityController(
     // ----------------------------------------------------------------- acting
 
     suspend fun click(node: AccessibilityNodeInfo): Boolean =
-        performOnSelfOrAncestor(node, AccessibilityNodeInfo.ACTION_CLICK) { it.isClickable }
+        performOnSelfOrAncestor(node, AccessibilityNodeInfo.ACTION_CLICK) { it.isClickable } ||
+            tap(node, LONG_PRESS_MILLIS / 6)
 
     suspend fun longClick(node: AccessibilityNodeInfo): Boolean =
-        performOnSelfOrAncestor(node, AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.isLongClickable }
+        performOnSelfOrAncestor(node, AccessibilityNodeInfo.ACTION_LONG_CLICK) { it.isLongClickable } ||
+            tap(node, LONG_PRESS_MILLIS)
+
+    /**
+     * Touches the middle of a node, the way a finger would.
+     *
+     * This is what makes half the apps on a phone usable at all. A great many
+     * lists are drawn by one custom view per row with the touch handling in the
+     * list above it, so the row itself is not marked clickable and neither is
+     * anything above it that ACTION_CLICK would reach. Telegram's chat list is
+     * one: asked to open the chat with "Мама", JARVIS found the row, sent
+     * ACTION_CLICK, got "no actionable node found" five ancestors up, tried
+     * twice more and gave up — three times in one request, with the right row
+     * under its hand the whole time.
+     *
+     * So when the semantic action has no owner, the gesture is dispatched at the
+     * row's own coordinates. README §53 calls coordinates the last resort, and
+     * that is exactly what this is: only after ACTION_CLICK has failed.
+     */
+    private suspend fun tap(node: AccessibilityNodeInfo, durationMillis: Long): Boolean {
+        val active = service ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+
+        val bounds = Rect().also { node.getBoundsInScreen(it) }
+        if (bounds.isEmpty) {
+            logger.debug(TAG, "Nothing to tap: the element has no bounds on screen")
+            return false
+        }
+        val metrics = active.resources.displayMetrics
+        // A row can hang off the edge of the screen; its centre then is not a
+        // point a finger could reach, and the gesture is rejected outright.
+        val x = bounds.exactCenterX().coerceIn(1f, (metrics.widthPixels - 1).toFloat())
+        val y = bounds.exactCenterY().coerceIn(1f, (metrics.heightPixels - 1).toFloat())
+
+        val path = Path().apply { moveTo(x, y) }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(
+                android.accessibilityservice.GestureDescription.StrokeDescription(
+                    path,
+                    0,
+                    durationMillis,
+                ),
+            )
+            .build()
+        val dispatched = runCatching { active.dispatchGesture(gesture, null, null) }.getOrDefault(false)
+        logger.debug(TAG, "Tapped at ${x.toInt()},${y.toInt()} dispatched=$dispatched")
+        if (dispatched) delay(durationMillis + POST_ACTION_SETTLE_MILLIS)
+        return dispatched
+    }
 
     /**
      * Types into a field. Prefers the semantic SET_TEXT action; a node that
@@ -302,8 +351,15 @@ class AccessibilityController(
         return node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
-    /** Scrolls the nearest scrollable container. */
-    fun scroll(direction: ScrollDirection): Boolean {
+    /**
+     * Scrolls the nearest scrollable container, and waits for it to arrive.
+     *
+     * The wait is the point. Without it a caller that scrolls and then reads is
+     * reading the screen it just left: scroll_to_text got through twelve scrolls
+     * of a chat list in four hundred milliseconds, saw the same rows every time,
+     * and reported that "мама" was not in a list whose second row was Мама.
+     */
+    suspend fun scroll(direction: ScrollDirection): Boolean {
         val active = service ?: return false
         val root = readableRootNow(active) ?: return false
         val scrollable = findScrollable(root) ?: return false
@@ -311,7 +367,9 @@ class AccessibilityController(
             ScrollDirection.DOWN, ScrollDirection.RIGHT -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
             ScrollDirection.UP, ScrollDirection.LEFT -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         }
-        return scrollable.performAction(action)
+        if (!scrollable.performAction(action)) return false
+        delay(SCROLL_SETTLE_MILLIS)
+        return true
     }
 
     /**
@@ -397,6 +455,12 @@ class AccessibilityController(
         const val MAX_DEPTH = 40
         const val MAX_ANCESTOR_HOPS = 5
         const val POST_ACTION_SETTLE_MILLIS = 350L
+
+        /** How long a list takes to finish moving before it is worth reading. */
+        const val SCROLL_SETTLE_MILLIS = 450L
+
+        /** Long enough to register as a press and hold. */
+        const val LONG_PRESS_MILLIS = 600L
 
         /** How many times to ask for a readable window before giving up. */
         const val ROOT_ATTEMPTS = 4

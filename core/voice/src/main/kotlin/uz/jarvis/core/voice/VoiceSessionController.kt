@@ -2,6 +2,7 @@ package uz.jarvis.core.voice
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -181,7 +182,9 @@ class VoiceSessionController(
             )
             speak(greeting, settings)
             _state.value = _state.value.copy(phase = VoicePhase.IDLE)
-            if (scope.isActive) startListening()
+            // Two chances: this is the one place where JARVIS has just spoken
+            // and the user is waiting for it to stop before they start.
+            if (scope.isActive) startListening(chances = CHANCES_AFTER_WAKE_WORD)
         }
     }
 
@@ -210,8 +213,16 @@ class VoiceSessionController(
         }
     }
 
-    /** Opens the microphone for one command. */
-    fun startListening() {
+    /**
+     * Opens the microphone for one command.
+     *
+     * @param chances how many times to open it when nothing is said. More than
+     *   one only after the wake word: JARVIS answers its name out loud, the user
+     *   waits for it to finish and draws breath, and the recogniser has already
+     *   decided nobody is there. Giving them the microphone a second time costs
+     *   a few seconds; not giving it to them costs the request.
+     */
+    fun startListening(chances: Int = 1) {
         if (listenJob?.isActive == true) return
         pauseWakeWordListening()
 
@@ -220,40 +231,72 @@ class VoiceSessionController(
             // The user talking wins over JARVIS talking, unless they asked
             // otherwise (README §11).
             if (settings.voice.interruptOnUserSpeech) textToSpeech.stop()
-            _state.value = _state.value.copy(
-                microphone = MicrophoneState.LISTENING,
-                partialTranscript = "",
-                error = null,
-            )
-            speechRecognizer.listen(settings.language.tag).collect { event ->
-                when (event) {
-                    is SpeechEvent.ReadyForSpeech -> Unit
-                    is SpeechEvent.RmsChanged ->
-                        _state.value = _state.value.copy(inputLevel = event.rms)
 
-                    is SpeechEvent.PartialTranscript ->
-                        _state.value = _state.value.copy(partialTranscript = event.text)
+            var left = chances.coerceAtLeast(1)
+            while (left > 0 && isActive) {
+                left--
+                val failure = listenOnce(settings) ?: return@launch
+                val silence = failure.reason == SpeechError.NO_MATCH ||
+                    failure.reason == SpeechError.SPEECH_TIMEOUT
+                if (left > 0 && silence) {
+                    // Not worth telling the user about: they are about to get
+                    // the microphone again, and an error that appears and
+                    // disappears reads as a fault rather than a second chance.
+                    logger.debug(TAG, "Nothing was said; opening the microphone once more")
+                    delay(BETWEEN_CHANCES_MILLIS)
+                    continue
+                }
+                _state.value = _state.value.copy(error = failure.message)
+                if (failure.reason == SpeechError.PERMISSION_DENIED) stopWakeWordListening()
+                resumeWakeWordIfWanted()
+                return@launch
+            }
+        }
+    }
 
-                    is SpeechEvent.FinalTranscript -> {
-                        _state.value = _state.value.copy(
-                            microphone = MicrophoneState.IDLE,
-                            partialTranscript = "",
-                        )
-                        submit(event.text, InputChannel.VOICE, event.alternatives)
-                    }
+    /**
+     * One recognition session.
+     *
+     * @return null when something was said and submitted, or the error that
+     *   ended the session.
+     */
+    private suspend fun listenOnce(settings: AssistantSettings): SpeechEvent.Error? {
+        _state.value = _state.value.copy(
+            microphone = MicrophoneState.LISTENING,
+            partialTranscript = "",
+            error = null,
+        )
+        var outcome: SpeechEvent.Error? = null
+        speechRecognizer.listen(settings.language.tag).collect { event ->
+            when (event) {
+                is SpeechEvent.ReadyForSpeech -> Unit
+                is SpeechEvent.RmsChanged ->
+                    _state.value = _state.value.copy(inputLevel = event.rms)
 
-                    is SpeechEvent.Error -> {
-                        _state.value = _state.value.copy(
-                            microphone = MicrophoneState.IDLE,
-                            partialTranscript = "",
-                            error = event.message,
-                        )
-                        if (event.reason == SpeechError.PERMISSION_DENIED) stopWakeWordListening()
-                        resumeWakeWordIfWanted()
-                    }
+                is SpeechEvent.PartialTranscript ->
+                    _state.value = _state.value.copy(partialTranscript = event.text)
+
+                is SpeechEvent.FinalTranscript -> {
+                    outcome = null
+                    _state.value = _state.value.copy(
+                        microphone = MicrophoneState.IDLE,
+                        partialTranscript = "",
+                    )
+                    submit(event.text, InputChannel.VOICE, event.alternatives)
+                }
+
+                is SpeechEvent.Error -> {
+                    // What to tell the user is the caller's decision: it is the
+                    // one that knows whether another attempt is coming.
+                    outcome = event
+                    _state.value = _state.value.copy(
+                        microphone = MicrophoneState.IDLE,
+                        partialTranscript = "",
+                    )
                 }
             }
         }
+        return outcome
     }
 
     fun stopListening() {
@@ -446,6 +489,12 @@ class VoiceSessionController(
         val SENTENCE_ENDINGS = charArrayOf('.', '!', '?', '…').concatToString()
 
         const val TAG = "VoiceSession"
+
+        /** Openings of the microphone after the wake word before giving up. */
+        const val CHANCES_AFTER_WAKE_WORD = 2
+
+        /** Long enough for the platform to release the microphone cleanly. */
+        const val BETWEEN_CHANCES_MILLIS = 400L
     }
 }
 

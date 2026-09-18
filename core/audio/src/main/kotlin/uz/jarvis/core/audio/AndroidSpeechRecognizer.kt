@@ -251,8 +251,21 @@ class AndroidSpeechRecognizer(
         /** How many of them travel with the transcript. */
         const val MAX_ALTERNATIVES = 4
 
-        const val COMPLETE_SILENCE_MILLIS = 1_500
-        const val POSSIBLY_COMPLETE_SILENCE_MILLIS = 1_200
-        const val MINIMUM_SPEECH_MILLIS = 800
+        /*
+         * How long the microphone stays open around a person thinking.
+         *
+         * These were 1.5s, 1.2s and 0.8s, and the phone was closing the
+         * microphone before its owner had started talking: JARVIS answers to its
+         * name out loud, the user waits for it to finish, draws breath — and by
+         * then the session had ended with "I didn't hear anything". "Голосовой
+         * ввод всё равно выключается через 2 секунды, я не успеваю ему дать
+         * команду" is this, measured.
+         *
+         * MINIMUM is the one that buys the time: the recogniser may not stop
+         * recording before it, whatever the silence looks like.
+         */
+        const val COMPLETE_SILENCE_MILLIS = 3_500
+        const val POSSIBLY_COMPLETE_SILENCE_MILLIS = 2_500
+        const val MINIMUM_SPEECH_MILLIS = 3_000
     }
 }

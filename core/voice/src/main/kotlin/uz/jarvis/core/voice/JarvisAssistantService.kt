@@ -103,7 +103,16 @@ class JarvisAssistantService : LifecycleService() {
                     // and then the panel gets out of the way on its own — an
                     // overlay nobody dismissed is worse than no overlay.
                     dismissal = lifecycleScope.launch {
-                        delay(DISMISS_AFTER_MILLIS)
+                        var wait = DISMISS_AFTER_MILLIS
+                        // Somebody typing into the panel is using it. The
+                        // countdown starts again when they stop, and a field
+                        // they have just emptied still gets a moment in case
+                        // they were only rewriting the sentence.
+                        while (true) {
+                            delay(wait)
+                            if (!overlay.isEngaged) break
+                            wait = WHILE_TYPING_MILLIS
+                        }
                         overlay.hide()
                         dismissal = null
                     }
@@ -254,6 +263,9 @@ class JarvisAssistantService : LifecycleService() {
     companion object {
         /** How long an answer stays on screen after the turn ends. */
         private const val DISMISS_AFTER_MILLIS = 6_000L
+
+        /** How often to look again while the user is still typing. */
+        private const val WHILE_TYPING_MILLIS = 3_000L
 
         private const val CHANNEL_ID = "jarvis_listening_silent"
 

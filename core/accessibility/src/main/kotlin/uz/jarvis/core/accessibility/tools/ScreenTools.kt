@@ -1,5 +1,6 @@
 package uz.jarvis.core.accessibility.tools
 
+import kotlinx.coroutines.delay
 import uz.jarvis.core.accessibility.AccessibilityController
 import uz.jarvis.domain.permission.DeviceCapability
 import uz.jarvis.domain.tool.ParameterType
@@ -10,6 +11,7 @@ import uz.jarvis.domain.tool.ToolParameter
 import uz.jarvis.domain.tool.ToolResult
 import uz.jarvis.domain.tool.ToolSpec
 import uz.jarvis.domain.tool.VerificationPolicy
+import uz.jarvis.domain.ui.UiElement
 
 /**
  * Tools that read and manipulate the current screen (README §19).
@@ -333,27 +335,66 @@ class ScrollToTextTool(private val controller: AccessibilityController) : Tool {
             else -> AccessibilityController.ScrollDirection.DOWN
         }
 
-        repeat(MAX_SCROLLS) { attempt ->
-            val found = controller.snapshot().findByText(query).firstOrNull()
-            if (found != null) {
-                return ToolResult.Success(
-                    summary = "\"$query\" is on screen",
-                    data = buildMap {
-                        put("found", "true")
-                        put("element_id", found.id)
-                        put("scrolled", attempt.toString())
-                    },
-                    // It is on screen now; nothing about the screen is in doubt.
-                    verified = true,
-                )
-            }
-            if (!controller.scroll(direction)) {
-                // The list will not move any further, so the answer is settled.
-                return notFound(query, attempt)
+        onScreen(query, patient = true)?.let { return found(query, it.id, 0) }
+
+        /*
+         * Both ways, starting with the one asked for.
+         *
+         * A list is rarely at its top when this runs — the app was already open,
+         * or something scrolled it — and scrolling only downwards from the
+         * middle never sees the half above. That is how "мама" came back as not
+         * in a list whose second row was Мама.
+         */
+        var scrolled = 0
+        val ways = if (direction == AccessibilityController.ScrollDirection.DOWN) {
+            listOf(
+                AccessibilityController.ScrollDirection.DOWN,
+                AccessibilityController.ScrollDirection.UP,
+            )
+        } else {
+            listOf(
+                AccessibilityController.ScrollDirection.UP,
+                AccessibilityController.ScrollDirection.DOWN,
+            )
+        }
+
+        for (way in ways) {
+            var steps = 0
+            // The end of the list in this direction: nothing more to see this way.
+            while (steps < MAX_SCROLLS && controller.scroll(way)) {
+                steps++
+                scrolled++
+                onScreen(query)?.let { return found(query, it.id, scrolled) }
             }
         }
-        return notFound(query, MAX_SCROLLS)
+        return notFound(query, scrolled)
     }
+
+    /**
+     * The element with this text, if the screen has one.
+     *
+     * @param patient whether to wait for a screen that reads as empty. Worth it
+     *   once, at the start, because an app that has just been launched is still
+     *   drawing and an empty screen is not the same answer as "it is not here".
+     *   Not worth it after every scroll, where it would turn a look through a
+     *   chat list into half a minute.
+     */
+    private suspend fun onScreen(query: String, patient: Boolean = false): UiElement? {
+        val attempts = if (patient) SETTLE_ATTEMPTS else 1
+        repeat(attempts) { attempt ->
+            val snapshot = controller.snapshot()
+            if (snapshot.elements.isNotEmpty()) return snapshot.findByText(query).firstOrNull()
+            if (attempt < attempts - 1) delay(SETTLE_MILLIS)
+        }
+        return null
+    }
+
+    private fun found(query: String, elementId: String, scrolled: Int) = ToolResult.Success(
+        summary = "\"$query\" is on screen",
+        data = mapOf("found" to "true", "element_id" to elementId, "scrolled" to scrolled.toString()),
+        // It is on screen now; nothing about the screen is in doubt.
+        verified = true,
+    )
 
     /** Not finding something is a fact the agent can act on, not a failure. */
     private fun notFound(query: String, scrolled: Int) = ToolResult.Success(
@@ -365,6 +406,10 @@ class ScrollToTextTool(private val controller: AccessibilityController) : Tool {
     private companion object {
         /** Enough to cross a long chat list, few enough to end. */
         const val MAX_SCROLLS = 12
+
+        /** Looks at a screen that may still be drawing before believing it. */
+        const val SETTLE_ATTEMPTS = 3
+        const val SETTLE_MILLIS = 400L
     }
 }
 
