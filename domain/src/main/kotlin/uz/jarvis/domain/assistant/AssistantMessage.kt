@@ -44,6 +44,14 @@ enum class LocalMessageId {
      */
     WAKE_ACKNOWLEDGED,
 
+    /**
+     * The wake word gave the microphone back after failing repeatedly.
+     *
+     * Said rather than swallowed: a gate that dies quietly leaves the user
+     * calling a name that nobody is listening for any more.
+     */
+    WAKE_WORD_STOPPED,
+
     /** A deterministic local action finished. */
     ACK_DONE,
 

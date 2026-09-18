@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -93,8 +95,20 @@ class ContinuousWakeWordDetector(
                         // A busy recogniser, a dropped network, a vendor
                         // hiccup: back off so a broken microphone does not spin
                         // the CPU, but keep trying — the user asked for the
-                        // wake word and never hears about this.
+                        // wake word.
                         failures++
+                        if (failures >= MAX_CONSECUTIVE_FAILURES) {
+                            // Retrying past this point is not persistence, it is
+                            // a phone that chimes every few seconds for as long
+                            // as it is switched on and never recognises a word.
+                            // Something is wrong that waiting will not fix — no
+                            // network for a recogniser that needs one, a vendor
+                            // service that will not start — and the honest move
+                            // is to release the microphone and let the user be
+                            // told, rather than to keep the noise going.
+                            logger.warn(TAG, "Giving up on the wake word after $failures failures")
+                            return@flow
+                        }
                         delay(backoffMillis(failures))
                     }
                 }
@@ -114,23 +128,22 @@ class ContinuousWakeWordDetector(
 
     /** Runs one recognition session and reports what came of it. */
     private suspend fun listenOnce(): Outcome = coroutineScope {
-        // The chime plays as the session opens, so the silence only has to
-        // cover its first moment. Holding it for the whole session would
-        // swallow the user's notification sounds too, because this loop runs
-        // the entire time the wake word is switched on.
-        val quietStart = launch {
-            cue.silence()
-            try {
-                delay(CUE_WINDOW_MILLIS)
-            } finally {
-                cue.restore()
-            }
-        }
+        // Opening a session chimes, so the streams are quiet for the moment it
+        // takes. Holding them for the whole session would swallow the user's own
+        // notification sounds, because this loop runs the entire time the wake
+        // word is switched on.
+        val quietStart = quietly()
 
         try {
             val event = recognizer.listen(languageTagProvider()).first { event ->
                 event is SpeechEvent.FinalTranscript || event is SpeechEvent.Error
             }
+            // Closing a session chimes on many devices just as opening one does,
+            // and the opening window is long over by now. Two short windows
+            // cover both without holding the streams muted for the whole
+            // session, which would swallow the user's own notification sounds
+            // for as long as the wake word is on.
+            quietly()
             when (event) {
                 is SpeechEvent.FinalTranscript -> Outcome.Heard(event.text)
                 is SpeechEvent.Error -> when (event.reason) {
@@ -150,6 +163,22 @@ class ContinuousWakeWordDetector(
         }
     }
 
+    /**
+     * Mutes the cue's streams for as long as an earcon lasts.
+     *
+     * Returns the job so a window that is no longer needed can be cut short;
+     * cancelling it still restores the sound, because the restore is in the
+     * coroutine's own `finally`.
+     */
+    private fun CoroutineScope.quietly(): Job = launch {
+        cue.silence()
+        try {
+            delay(CUE_WINDOW_MILLIS)
+        } finally {
+            cue.restore()
+        }
+    }
+
     private fun backoffMillis(failures: Int): Long {
         val grown = BACKOFF_START_MILLIS shl minOf(failures - 1, BACKOFF_MAX_SHIFTS)
         return minOf(grown, BACKOFF_CEILING_MILLIS)
@@ -164,7 +193,18 @@ class ContinuousWakeWordDetector(
         /** Long enough for the opening chime, short enough to miss little else. */
         const val CUE_WINDOW_MILLIS = 700L
         const val BACKOFF_START_MILLIS = 1_000L
-        const val BACKOFF_CEILING_MILLIS = 15_000L
-        const val BACKOFF_MAX_SHIFTS = 4
+
+        /**
+         * How long to wait between attempts once they keep failing.
+         *
+         * Fifteen seconds still means four chimes a minute from a phone that is
+         * not recognising anything, which is the state the user actually
+         * notices.
+         */
+        const val BACKOFF_CEILING_MILLIS = 60_000L
+        const val BACKOFF_MAX_SHIFTS = 6
+
+        /** Failures in a row before the wake word gives the microphone back. */
+        const val MAX_CONSECUTIVE_FAILURES = 6
     }
 }

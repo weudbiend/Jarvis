@@ -4,6 +4,55 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — a newer app must not brick against an older server
+
+**Why:** the new APK answered every message with "Сервер ответил ошибкой 400",
+and the wake word chimed every few seconds without ever recognising a word.
+
+### Fixed
+
+- **400 on every turn.** `decodeJSON` called `DisallowUnknownFields`, and the
+  APK had gained two fields the deployed server did not know
+  (`transcript_alternatives`, `device_context`). The phone and the server update
+  separately — the APK when the user installs it, the server when the operator
+  runs `jarvis-update` — so a newer app against an older server is not an edge
+  case, it is every upgrade until the two catch up. Unknown fields are skipped
+  now. Catching our own typos is not worth a dead install, and the error the
+  user saw pointed nowhere near the cause.
+- **Recognition gave nothing on a weak connection.** Preferring the online model
+  was right for accuracy and wrong as an absolute: at a few kilobytes a second
+  every session died on the network, and each death was another chime. A session
+  lost to the network is now retried once against the on-device model. Only
+  network failures fall back — "I didn't catch that" means the recogniser worked.
+- **The wake word chimed forever.** A failing session backed off to fifteen
+  seconds and retried without limit, so a phone that could not recognise anything
+  kept opening the microphone four times a minute for as long as it was switched
+  on. Six failures in a row now ends the loop, gives the microphone back and
+  tells the user why, and the ceiling between attempts is sixty seconds.
+- **The closing chime was never muted.** `RecognitionCue` covered only the first
+  moment of a session, but ending one chimes on many devices too. Both ends get a
+  window now, without holding the streams muted for the whole session — that
+  would swallow the user's own notification sounds for as long as the wake word
+  is on.
+
+### Not done
+
+- A device that chimes through the music stream still chimes: that stream also
+  carries the user's audio and JARVIS's own voice, and muting it every few
+  seconds would be worse than the beep. The real fix is a keyword model in the
+  audio chip rather than restarting the platform recogniser, which an installed
+  app cannot reach — `WakeWordDetector` stays an interface for the day it can.
+- Offline recognition needs the language pack installed on the phone. If it is
+  not, the fallback has nothing to fall back to.
+
+### Tested
+
+- `go test ./...` green, with two new tests over the decoder: a field from a
+  newer client is ignored, a malformed body is still a 400.
+- 76 Kotlin tests across the pure-JVM modules, unchanged.
+- The Android modules are not compiled here (this environment's network policy
+  blocks `dl.google.com`); CI builds them.
+
 ## Unreleased — answers to its name, finishes the job, sounds like a person
 
 **Why:** four things reported from daily use. Saying "Jarvis" produced silence,

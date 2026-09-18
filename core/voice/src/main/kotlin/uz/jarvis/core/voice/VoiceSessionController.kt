@@ -117,6 +117,18 @@ class VoiceSessionController(
                 logger.debug(TAG, "Wake word detected")
                 beginTurnFrom(detection)
             }
+            // The detector only ends its flow when it has given up — the
+            // microphone is gone, or recognition failed too many times in a row.
+            // Leaving the state on WAKE_WORD would show a listening indicator
+            // for a gate that is no longer there, and the user would go on
+            // saying a name nobody is listening for.
+            if (_state.value.microphone == MicrophoneState.WAKE_WORD) {
+                wakeWordWanted = false
+                _state.value = _state.value.copy(
+                    microphone = MicrophoneState.IDLE,
+                    error = messages.render(AssistantMessage.local(LocalMessageId.WAKE_WORD_STOPPED)),
+                )
+            }
         }
     }
 

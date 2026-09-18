@@ -9,6 +9,7 @@ import android.speech.SpeechRecognizer as PlatformRecognizer
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import uz.jarvis.domain.audio.SpeechError
@@ -25,15 +26,14 @@ import uz.jarvis.domain.settings.AssistantLanguage
 class AndroidSpeechRecognizer(
     private val context: Context,
     /**
-     * Whether to ask the platform to recognise without the network.
+     * Whether to go straight to the on-device model instead of trying the
+     * network one first.
      *
-     * Off by default, and that is a deliberate reversal. The on-device models
-     * are noticeably weaker than the online ones, and their failure mode is the
-     * expensive one: instead of refusing, they return a confident word from the
-     * wrong language — a Russian command comes back as "accreditation". That
-     * reaches the assistant as a real request and gets answered as one. Privacy
-     * is a setting the user can turn on (README §34); silently trading accuracy
-     * for it is not.
+     * Off by default: the online models are markedly more accurate, and the
+     * on-device ones fail expensively — instead of refusing they return a
+     * confident word from the wrong language, which reaches the assistant as a
+     * real request. But "prefer online" must not mean "online or nothing", so
+     * [listen] falls back on its own when the network cannot carry it.
      */
     private val preferOffline: Boolean = false,
 ) : SpeechRecognizer {
@@ -41,7 +41,41 @@ class AndroidSpeechRecognizer(
     override val isAvailable: Boolean
         get() = PlatformRecognizer.isRecognitionAvailable(context)
 
-    override fun listen(languageTag: String): Flow<SpeechEvent> = callbackFlow {
+    /**
+     * One utterance, with the on-device model as the safety net.
+     *
+     * A recogniser that needs the network gives nothing at all on a bad
+     * connection — and it does not fail quietly, it fails every few seconds,
+     * for as long as the wake word is on, with the chime that opening a session
+     * plays. On a phone at a few kilobytes a second that is the whole
+     * experience: constant noise and never a word recognised. So a session lost
+     * to the network is retried once against the model on the device, which is
+     * worse at the job but present.
+     *
+     * Only network failures fall back. "I didn't catch that" means the
+     * recogniser worked and heard nothing, and asking a second one the same
+     * question would just cost another beep.
+     */
+    override fun listen(languageTag: String): Flow<SpeechEvent> = flow {
+        var networkFailed = false
+        session(languageTag, offline = preferOffline).collect { event ->
+            val lostToNetwork = event is SpeechEvent.Error &&
+                event.reason == SpeechError.NETWORK &&
+                !preferOffline
+            if (lostToNetwork) {
+                // Swallow the failure rather than report it: the caller only
+                // needs to know the outcome of the attempt that ran last.
+                networkFailed = true
+            } else {
+                emit(event)
+            }
+        }
+        if (networkFailed) {
+            session(languageTag, offline = true).collect { emit(it) }
+        }
+    }
+
+    private fun session(languageTag: String, offline: Boolean): Flow<SpeechEvent> = callbackFlow {
         if (!isAvailable) {
             trySend(SpeechEvent.Error(SpeechError.UNAVAILABLE, "No speech recogniser on this device"))
             close()
@@ -104,7 +138,7 @@ class AndroidSpeechRecognizer(
         }
 
         recognizer.setRecognitionListener(listener)
-        recognizer.startListening(intentFor(languageTag))
+        recognizer.startListening(intentFor(languageTag, offline))
 
         awaitClose {
             // Cancelling the collector must release the microphone (README §12).
@@ -113,7 +147,7 @@ class AndroidSpeechRecognizer(
         }
     }.flowOn(Dispatchers.Main)
 
-    private fun intentFor(languageTag: String) =
+    private fun intentFor(languageTag: String, offline: Boolean) =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
@@ -153,8 +187,9 @@ class AndroidSpeechRecognizer(
                 POSSIBLY_COMPLETE_SILENCE_MILLIS,
             )
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, MINIMUM_SPEECH_MILLIS)
-            if (preferOffline && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                // Keep audio on the device when the user asked for that (README §34).
+            if (offline && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                // Keep the audio on the device — asked for, or fallen back to
+                // because the network could not carry the session (README §34).
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
         }

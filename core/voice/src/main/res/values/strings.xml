@@ -35,6 +35,8 @@
         greeting repeated word for word all day is what makes an assistant sound
         like a machine, so there are several and one is picked at random.
     -->
+    <string name="assistant_wake_word_stopped">I stopped listening for the wake word — speech recognition kept failing. Check your connection, then switch it back on.</string>
+
     <string-array name="assistant_wake_acknowledged">
         <item>Yes? What can I do for you?</item>
         <item>I\'m listening.</item>

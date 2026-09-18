@@ -27,6 +27,7 @@ class AndroidAssistantMessages(private val context: Context) : AssistantMessageR
         // time sounds like a doorbell.
         LocalMessageId.WAKE_ACKNOWLEDGED -> oneOf(R.array.assistant_wake_acknowledged)
 
+        LocalMessageId.WAKE_WORD_STOPPED -> string(R.string.assistant_wake_word_stopped, arguments)
         LocalMessageId.ACK_DONE -> string(R.string.assistant_ack_done, arguments)
         LocalMessageId.ACK_BACK -> string(R.string.assistant_ack_back, arguments)
         LocalMessageId.ACK_HOME -> string(R.string.assistant_ack_home, arguments)

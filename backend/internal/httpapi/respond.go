@@ -29,10 +29,18 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 
 // decodeJSON reads a bounded request body: an assistant turn carries a screen
 // summary and a screenshot can be a few megabytes, but nothing beyond that.
+//
+// Unknown fields are ignored, deliberately. The phone and the server update
+// separately — the APK arrives when the user installs it, the server when the
+// operator runs jarvis-update — so a newer app talking to an older server is
+// not an edge case, it is every single upgrade until the two catch up. With
+// strict decoding that combination returned 400 to every message the user sent,
+// which looks exactly like a broken assistant and gives no hint that the server
+// is simply behind. A field the server does not yet understand is one it should
+// skip; catching our own typos is not worth bricking an install to do.
 func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
 	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", "Malformed request body")
 		return false
