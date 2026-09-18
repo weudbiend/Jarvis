@@ -34,7 +34,17 @@ enum class ConfirmationLevel {
 
 data class VoiceSettings(
     val wakeWord: String = "jarvis",
-    val wakeWordEnabled: Boolean = true,
+    /**
+     * Off until the user asks for it.
+     *
+     * Waiting for a wake word means restarting the platform recogniser every few
+     * seconds, and on Android 12 every one of those starts plays the system's
+     * own tone. There is no flag to suppress it — the on-device recogniser that
+     * does not chime needs API 33 — so on the phones this ships to today the
+     * choice is an assistant that answers its name or a phone that beeps all
+     * day. Nobody should get the second one without choosing it.
+     */
+    val wakeWordEnabled: Boolean = false,
     val speechRate: Float = 1.0f,
     val pitch: Float = 1.0f,
     val voiceName: String? = null,

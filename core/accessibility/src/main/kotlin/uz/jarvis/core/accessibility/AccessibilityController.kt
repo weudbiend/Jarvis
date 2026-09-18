@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,7 +43,7 @@ class AccessibilityController(
 
     override suspend fun snapshot(): UiSnapshot {
         val active = service ?: return UiSnapshot.unavailable("Accessibility service is not running")
-        val root = active.rootInActiveWindow
+        val root = readableRoot(active)
             ?: return UiSnapshot.unavailable("No window is currently readable")
 
         val collected = mutableListOf<Pair<UiElement, AccessibilityNodeInfo>>()
@@ -59,6 +60,46 @@ class AccessibilityController(
             elements = collected.map { it.first },
             capturedAtEpochMillis = clock.nowEpochMillis(),
         )
+    }
+
+    /**
+     * The tree of whatever is on screen, or null when nothing can be read.
+     *
+     * `rootInActiveWindow` is documented as the active window and behaves like
+     * a snapshot of a moving target: during a transition, and for a while after
+     * a large app is launched, it is simply null. Treating that as "no window
+     * is readable" is what stopped every multi-step request one step in — the
+     * agent opened Telegram, could not see it, and had nothing to plan with.
+     *
+     * So it is asked more than once, and when it still will not answer the
+     * service's window list is used instead. The list is the more reliable
+     * source of the two; it is only second here because it costs more to walk.
+     */
+    private suspend fun readableRoot(active: AccessibilityService): AccessibilityNodeInfo? {
+        repeat(ROOT_ATTEMPTS) { attempt ->
+            active.rootInActiveWindow?.let { return it }
+            rootFromWindows(active)?.let { return it }
+            if (attempt < ROOT_ATTEMPTS - 1) delay(ROOT_RETRY_MILLIS)
+        }
+        return null
+    }
+
+    /**
+     * The root of the focused window, or of the frontmost application window.
+     *
+     * Vendor builds keep overlays, the status bar and the navigation bar in this
+     * list, and any of them can hold focus for a moment. An application window
+     * is what the agent is trying to look at, so that is preferred over whatever
+     * happens to be focused when nothing else is available.
+     */
+    private fun rootFromWindows(active: AccessibilityService): AccessibilityNodeInfo? {
+        val windows = runCatching { active.windows }.getOrNull().orEmpty()
+        if (windows.isEmpty()) return null
+
+        val applications = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        return applications.firstOrNull { it.isFocused }?.root
+            ?: applications.firstOrNull()?.root
+            ?: windows.firstOrNull { it.isFocused }?.root
     }
 
     override suspend fun awaitScreenChange(timeoutMillis: Long): Boolean {
@@ -138,7 +179,7 @@ class AccessibilityController(
         if (query.isNullOrBlank()) return ResolveResult.NotFound("No element or text was given")
 
         val active = service ?: return ResolveResult.NotFound("Accessibility service is not running")
-        val root = active.rootInActiveWindow ?: return ResolveResult.NotFound("No readable window")
+        val root = readableRoot(active) ?: return ResolveResult.NotFound("No readable window")
 
         // 1. Exact resource id (the most stable handle Android offers).
         root.findAccessibilityNodeInfosByViewId(query).firstOrNull()?.let { node ->
@@ -224,7 +265,7 @@ class AccessibilityController(
     /** Scrolls the nearest scrollable container. */
     fun scroll(direction: ScrollDirection): Boolean {
         val active = service ?: return false
-        val root = active.rootInActiveWindow ?: return false
+        val root = active.rootInActiveWindow ?: rootFromWindows(active) ?: return false
         val scrollable = findScrollable(root) ?: return false
         val action = when (direction) {
             ScrollDirection.DOWN, ScrollDirection.RIGHT -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
@@ -316,6 +357,10 @@ class AccessibilityController(
         const val MAX_DEPTH = 40
         const val MAX_ANCESTOR_HOPS = 5
         const val POST_ACTION_SETTLE_MILLIS = 350L
+
+        /** How many times to ask for a readable window before giving up. */
+        const val ROOT_ATTEMPTS = 4
+        const val ROOT_RETRY_MILLIS = 250L
         const val DEFAULT_GESTURE_MILLIS = 250L
         const val MIN_MATCH_SCORE = 0.55
         const val RESOURCE_ID_WEIGHT = 1.0

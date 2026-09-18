@@ -94,6 +94,16 @@ class JarvisAssistantService : LifecycleService() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
+
+        // A notification channel is created once and then owned by the system:
+        // lowering its importance, or silencing it, does nothing to a channel
+        // that already exists. The first version of this channel was
+        // IMPORTANCE_LOW and audible, so every restart of this service made a
+        // sound on any phone that had ever run that build — and the fix that
+        // was supposed to silence it changed nothing at all. The only way to
+        // apply new settings is a new channel, so the old one is deleted and
+        // the id carries a version.
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         // The quietest a foreground service is allowed to be. Android will not
         // let an app hold the microphone without telling the user, and it should
         // not — but "telling" does not have to mean a status-bar icon, a sound
@@ -115,7 +125,10 @@ class JarvisAssistantService : LifecycleService() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "jarvis_listening"
+        private const val CHANNEL_ID = "jarvis_listening_silent"
+
+        /** The audible channel shipped earlier. Deleted on sight. */
+        private const val LEGACY_CHANNEL_ID = "jarvis_listening"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "uz.jarvis.action.STOP_LISTENING"
 

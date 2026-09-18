@@ -4,6 +4,53 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — the agent could not see the screen it had just opened
+
+**Why:** a diagnostics export said it outright.
+
+    open_app    args={app_name=Telegram}  result=Success  data={package=org.telegram.messenger}
+    read_screen args={}                   result=Failure  TARGET_NOT_FOUND
+                                                          "No window is currently readable"
+
+Telegram opened. Twelve seconds later the agent asked what was on the screen and
+was told nothing was. Stage two — find the chat — never had anything to work
+with, which is why three-stage requests never got past stage one.
+
+### Fixed
+
+- **`rootInActiveWindow` returns null, routinely.** It is null during window
+  transitions and for a while after a large app launches, and the controller
+  treated that as "no window is readable" and gave up. It now asks several times
+  over a second, and falls back to the service's window list — preferring the
+  focused application window, then the frontmost one — which answers when
+  `rootInActiveWindow` will not. The same fallback covers element lookup and
+  scrolling, which had the identical bare null check.
+- **`flagRetrieveInteractiveWindows` is back.** Removing it last release, on the
+  grounds that nothing enumerated windows, was wrong on both counts: the window
+  list is now the fallback that makes reading reliable, and it is empty without
+  the flag.
+- **The wake word's notification could never be silenced.** A notification
+  channel is owned by the system once created; lowering its importance or
+  muting it does nothing to a channel that already exists. The first version was
+  audible, so the change that was supposed to silence it changed nothing on any
+  phone that had run the earlier build. The channel has a new id and the old one
+  is deleted.
+
+### Changed
+
+- **The wake word is off until the user turns it on.** Listening for it means
+  restarting the platform recogniser every few seconds, and on Android 12 every
+  start plays the system's own tone. There is no flag to suppress it — the
+  on-device recogniser that stays quiet needs API 33 — so on the phones this
+  ships to the choice is an assistant that answers its name or a phone that
+  beeps all day. That is a choice to offer, not one to make for someone.
+
+### Tested
+
+- `go test ./...` green; 78 Kotlin tests across the pure-JVM modules.
+- The Android modules are not compiled here (this environment's network policy
+  blocks `dl.google.com`); CI builds them.
+
 ## Unreleased — speech that is not JARVIS, and a launch it waits for
 
 **Why:** two reports after the server finally caught up. Selecting JARVIS as the
