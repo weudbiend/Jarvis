@@ -5,6 +5,8 @@
     <string name="permission_state_denied">Not granted</string>
     <string name="permission_state_blocked">Blocked — enable it in Settings</string>
     <string name="permission_state_unsupported">Not available on this device</string>
+    <string name="permission_state_not_running">Switched on, but the service is not running</string>
+    <string name="permission_hint_not_running">The switch is already on. Turn it off and on again; if it stops once more, reinstall the latest build.</string>
     <string name="permission_action_allow">Allow</string>
     <string name="permission_action_settings">Open Settings</string>
 

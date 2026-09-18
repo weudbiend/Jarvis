@@ -115,15 +115,49 @@ class JarvisAssistantService : LifecycleService() {
         @Volatile
         var controller: VoiceSessionController? = null
 
-        fun start(context: Context) {
+        /**
+         * Asks the wake-word service to run. Returns false when Android would
+         * not allow it right now.
+         *
+         * Since Android 12 a foreground service may not be started from the
+         * background, and the process that hosts JARVIS is usually started *by*
+         * the system rather than by the user — when it binds the accessibility
+         * service, delivers a notification, or restores the assistant role. An
+         * escaping [android.app.ForegroundServiceStartNotAllowedException] then
+         * kills that process before the accessibility service ever connects,
+         * which the phone reports as "the service is not working correctly"
+         * while its switch still reads as on. Wake-word listening is a
+         * convenience; the eyes and hands of JARVIS are not, so this refuses
+         * quietly and the caller tries again from the foreground.
+         *
+         * The catch is deliberately wide: vendor builds raise their own
+         * subclasses here, and no failure to start listening is worth the
+         * process.
+         */
+        fun start(context: Context): Boolean = try {
             val intent = Intent(context, JarvisAssistantService::class.java)
             androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            true
+        } catch (error: Exception) {
+            false
         }
 
+        /**
+         * Stops listening.
+         *
+         * This goes through stopService rather than an ACTION_STOP command,
+         * because starting a service is what the background restriction covers
+         * — stopping one is always permitted, and [onDestroy] releases the
+         * microphone either way. The notification's stop button still uses the
+         * action, since by then the service is already running.
+         */
         fun stop(context: Context) {
-            context.startService(
-                Intent(context, JarvisAssistantService::class.java).setAction(ACTION_STOP),
-            )
+            try {
+                context.stopService(Intent(context, JarvisAssistantService::class.java))
+            } catch (error: Exception) {
+                // Nothing to stop, or the platform refused. Either way the
+                // microphone is not held, and this must not kill the process.
+            }
         }
     }
 }

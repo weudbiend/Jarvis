@@ -43,6 +43,10 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Special access and the assistant role are toggled outside the app.
         container.permissionManager.refresh()
+        // Android only allows a foreground service to start while the app is
+        // in front, so an attempt made earlier from a system-started process
+        // was refused. Here it succeeds.
+        container.syncWakeWordService()
     }
 
     private fun requestPermission(status: PermissionStatus) {

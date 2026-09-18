@@ -56,14 +56,19 @@ fun PermissionCenterScreen(
                             PermissionState.GRANTED -> R.string.permission_state_granted
                             PermissionState.DENIED -> R.string.permission_state_denied
                             PermissionState.PERMANENTLY_DENIED -> R.string.permission_state_blocked
+                            PermissionState.ENABLED_BUT_NOT_RUNNING -> R.string.permission_state_not_running
                             PermissionState.UNSUPPORTED -> R.string.permission_state_unsupported
                         },
                     ),
                     granted = status.isGranted,
-                    detail = if (status.isGranted) {
-                        null
-                    } else {
-                        stringResource(PermissionCopy.howToEnable(status.capability))
+                    detail = when (status.state) {
+                        PermissionState.GRANTED -> null
+                        // The switch is already on, so repeating how to turn it
+                        // on would be worse than useless.
+                        PermissionState.ENABLED_BUT_NOT_RUNNING ->
+                            stringResource(R.string.permission_hint_not_running)
+
+                        else -> stringResource(PermissionCopy.howToEnable(status.capability))
                     },
                 )
 

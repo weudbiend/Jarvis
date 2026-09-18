@@ -1,6 +1,7 @@
 package uz.jarvis.app
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,6 +57,7 @@ import uz.jarvis.core.tools.InMemoryToolAuditLog
 import uz.jarvis.core.tools.ToolExecutor
 import uz.jarvis.core.tools.ToolRegistry
 import uz.jarvis.core.voice.AndroidAssistantMessages
+import uz.jarvis.core.voice.JarvisAssistantService
 import uz.jarvis.core.voice.JarvisVoiceInteractionService
 import uz.jarvis.core.voice.VoiceSessionController
 import uz.jarvis.data.local.JarvisDatabase
@@ -85,11 +87,27 @@ import java.util.UUID
  */
 class AppContainer(private val context: Context) {
 
-    private val appScope = CoroutineScope(SupervisorJob() + DefaultDispatcherProvider.default)
-
     val logger = RingBufferLogger(
         delegate = AndroidLogger(verbose = BuildConfig.DEBUG),
         capacity = 500,
+    )
+
+    /**
+     * Background work for the whole app.
+     *
+     * The handler is the point of it. This process also hosts the accessibility
+     * service, the notification listener and the assistant role, and Android
+     * starts it for those on its own. A coroutine launched here that throws
+     * would otherwise reach the default handler and take the process with it,
+     * and the user would see the accessibility service die rather than a failed
+     * background job. Nothing in here is worth that.
+     */
+    private val appScope = CoroutineScope(
+        SupervisorJob() +
+            DefaultDispatcherProvider.default +
+            CoroutineExceptionHandler { _, error ->
+                logger.error(TAG, "Background work failed", error)
+            },
     )
 
     // ------------------------------------------------------------ foundations
@@ -294,16 +312,30 @@ class AppContainer(private val context: Context) {
     /** Keeps the foreground wake-word service in step with the user's setting. */
     fun observeWakeWordPreference() {
         appScope.launch {
-            settingsRepository.observe().collect { settings ->
-                if (settings.voice.wakeWordEnabled && permissionManager.isGranted(
-                        uz.jarvis.domain.permission.DeviceCapability.MICROPHONE,
-                    )
-                ) {
-                    uz.jarvis.core.voice.JarvisAssistantService.start(context)
-                } else {
-                    uz.jarvis.core.voice.JarvisAssistantService.stop(context)
-                }
-            }
+            settingsRepository.observe().collect { syncWakeWordService(it.voice.wakeWordEnabled) }
+        }
+    }
+
+    /**
+     * Starts or stops wake-word listening to match the setting.
+     *
+     * Android only lets a foreground service start while the app is in the
+     * foreground, and this process is often started by the system instead — to
+     * bind the accessibility service, for example. So a refusal here is
+     * expected rather than exceptional: it is noted, and the activity calls
+     * this again from onResume, where the start is allowed.
+     */
+    fun syncWakeWordService(
+        wanted: Boolean = settingsState.value.voice.wakeWordEnabled,
+    ) {
+        val shouldListen = wanted &&
+            permissionManager.isGranted(uz.jarvis.domain.permission.DeviceCapability.MICROPHONE)
+        if (!shouldListen) {
+            JarvisAssistantService.stop(context)
+            return
+        }
+        if (!JarvisAssistantService.start(context)) {
+            logger.warn(TAG, "Wake word cannot start from the background; it will start when JARVIS is opened")
         }
     }
 

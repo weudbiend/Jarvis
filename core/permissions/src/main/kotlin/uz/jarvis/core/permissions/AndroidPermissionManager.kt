@@ -67,10 +67,10 @@ class AndroidPermissionManager(
 
     private fun specialAccessState(requirement: PermissionRequirement): PermissionState =
         when (requirement.capability) {
-            DeviceCapability.ACCESSIBILITY -> if (isAccessibilityServiceEnabled()) {
-                PermissionState.GRANTED
-            } else {
-                PermissionState.DENIED
+            DeviceCapability.ACCESSIBILITY -> when {
+                isAccessibilityServiceEnabled() -> PermissionState.GRANTED
+                isAccessibilityServiceSwitchedOn() -> PermissionState.ENABLED_BUT_NOT_RUNNING
+                else -> PermissionState.DENIED
             }
 
             DeviceCapability.NOTIFICATIONS -> if (isNotificationListenerEnabled()) {
@@ -111,6 +111,28 @@ class AndroidPermissionManager(
                             service.resolveInfo?.serviceInfo?.name == expected.className
                         )
             }
+    }
+
+    /**
+     * Whether the switch in Settings is on, regardless of whether the service
+     * is actually running.
+     *
+     * [isAccessibilityServiceEnabled] asks the system for the services it is
+     * currently using, which is the honest test for "can JARVIS see the
+     * screen". This reads the stored setting instead, and the two disagree in
+     * exactly one case worth telling the user about: the switch is on and the
+     * service is not running, because its process crashed.
+     */
+    fun isAccessibilityServiceSwitchedOn(): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+        val expected = ComponentName(context, accessibilityServiceClass)
+        return enabled.split(':').any { entry ->
+            entry.equals(expected.flattenToString(), ignoreCase = true) ||
+                entry.equals(expected.flattenToShortString(), ignoreCase = true)
+        }
     }
 
     fun isNotificationListenerEnabled(): Boolean {

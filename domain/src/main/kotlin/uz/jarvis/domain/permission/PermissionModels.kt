@@ -25,6 +25,16 @@ enum class PermissionState {
     /** Denied and the OS will no longer show a dialog — Settings is the only route. */
     PERMANENTLY_DENIED,
 
+    /**
+     * The user turned it on, but the service is not running.
+     *
+     * An accessibility service whose process dies stays switched on in Settings
+     * while the system quietly stops using it. Reporting that as "not granted"
+     * sends the user to switch on something already switched on; reporting it
+     * as granted would promise tools that cannot work. It is its own answer.
+     */
+    ENABLED_BUT_NOT_RUNNING,
+
     /** Not supported on this Android version or by this device vendor (README §39). */
     UNSUPPORTED,
     ;
