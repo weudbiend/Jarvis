@@ -43,14 +43,30 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Unit tests
-        run: ./gradlew test --no-daemon --stacktrace
-
       - name: Say what this APK will talk to
         run: echo "backend $JARVIS_BACKEND_URL (user CAs trusted: $JARVIS_ALLOW_USER_CA)"
 
+      # Tee to a file so the failure summary below can pull the compiler's own
+      # lines out of it. Gradle prints a hundred frames of its own stack trace
+      # after a compilation error, which pushes the error itself out of reach.
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          ./gradlew test --no-daemon --console=plain 2>&1 | tee -a build.log
+
       - name: Assemble debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee -a build.log
+
+      # What actually went wrong, at the end of the log where it can be found.
+      - name: Why it failed
+        if: failure()
+        run: |
+          echo "=== compiler errors ==="
+          grep -nE "^e: |error: |^> Task .* FAILED|Execution failed for task" build.log | head -60 || true
+          echo "=== what went wrong ==="
+          sed -n '/What went wrong/,/^\* Try/p' build.log | head -40 || true
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -59,6 +75,15 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_number }}
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload test reports
         if: always()
