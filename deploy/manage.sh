@@ -16,6 +16,9 @@ readonly BOLD=$'\033[1m' GREEN=$'\033[32m' RED=$'\033[31m' RESET=$'\033[0m'
 
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 
+# Strips any user:password@ or token@ out of a URL before it is shown.
+redact_url() { printf '%s' "$1" | sed -E 's#://[^@/]*@#://#'; }
+
 address()   { sed -n 's/^JARVIS_SITE_ADDRESS=//p' "$ENV_FILE" | head -1; }
 bind_port() { sed -n 's/^JARVIS_BIND_PORT=//p' "$ENV_FILE" | head -1; }
 
@@ -97,7 +100,11 @@ update)
 		exit 1
 	fi
 
-	printf '%sfrom %s (%s)%s\n' "$BOLD" "$repo_url" "$repo_branch" "$RESET"
+	# Never the raw URL: a clone made by hand can carry a token in it
+	# (https://TOKEN@github.com/...), and printing that puts a live credential
+	# into the terminal, the scrollback and whatever the operator pastes into a
+	# bug report. Ask git for the URL and you get the secret with it.
+	printf '%sfrom %s (%s)%s\n' "$BOLD" "$(redact_url "$repo_url")" "$repo_branch" "$RESET"
 
 	# Not --quiet: when a fetch fails on credentials or the network, that
 	# message is the whole diagnosis.
