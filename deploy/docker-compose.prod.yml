@@ -61,14 +61,18 @@ services:
       JARVIS_JWT_SECRET: ${JARVIS_JWT_SECRET:?set JARVIS_JWT_SECRET}
       # Optional at install time: without it the server runs and the panel works,
       # and assistant requests answer 502 until it is set.
+      # Which vendor answers assistant requests, its key, and the model per
+      # tier. An empty provider picks Anthropic when its key is set, OpenAI
+      # otherwise; empty models mean that provider's defaults. Setting them here
+      # is how a deployment changes vendor or model without a new image.
+      JARVIS_AI_PROVIDER: ${JARVIS_AI_PROVIDER:-}
+      JARVIS_ANTHROPIC_API_KEY: ${JARVIS_ANTHROPIC_API_KEY:-}
+      JARVIS_ANTHROPIC_BASE_URL: ${JARVIS_ANTHROPIC_BASE_URL:-}
       JARVIS_OPENAI_API_KEY: ${JARVIS_OPENAI_API_KEY:-}
-      # Which provider and which models. The defaults in the server are
-      # OpenAI's; overriding them here is how you change provider or model
-      # without rebuilding the image.
       JARVIS_OPENAI_BASE_URL: ${JARVIS_OPENAI_BASE_URL:-https://api.openai.com/v1}
-      JARVIS_MODEL_FAST: ${JARVIS_MODEL_FAST:-gpt-4o-mini}
-      JARVIS_MODEL_REASONING: ${JARVIS_MODEL_REASONING:-gpt-4o}
-      JARVIS_MODEL_VISION: ${JARVIS_MODEL_VISION:-gpt-4o}
+      JARVIS_MODEL_FAST: ${JARVIS_MODEL_FAST:-}
+      JARVIS_MODEL_REASONING: ${JARVIS_MODEL_REASONING:-}
+      JARVIS_MODEL_VISION: ${JARVIS_MODEL_VISION:-}
       JARVIS_ADMIN_USERNAME: ${JARVIS_ADMIN_USERNAME:-}
       JARVIS_ADMIN_PASSWORD: ${JARVIS_ADMIN_PASSWORD:-}
       JARVIS_DOWNLOAD_URL: ${JARVIS_DOWNLOAD_URL:-}

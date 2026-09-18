@@ -40,8 +40,13 @@ func run() error {
 	logger := logging.New(cfg.Environment)
 	logger.Info("starting jarvis backend", slog.String("config", cfg.String()))
 	if !cfg.AIConfigured() {
-		logger.Warn("no AI provider key is set: accounts, the operator panel and health checks work, " +
-			"but assistant requests will be refused with 502 until JARVIS_OPENAI_API_KEY is configured")
+		key := "JARVIS_OPENAI_API_KEY"
+		if cfg.AIProvider == config.ProviderAnthropic {
+			key = "JARVIS_ANTHROPIC_API_KEY"
+		}
+		logger.Warn("no AI provider key is set: accounts, the operator panel and health checks work, "+
+			"but assistant requests will be refused with 502 until the key is configured",
+			slog.String("provider", cfg.AIProvider), slog.String("expected_key", key))
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -79,7 +84,7 @@ func run() error {
 		dataStore,
 		auth.NewTokenIssuer(cfg.JWTSecret, cfg.TokenTTL),
 		ai.NewAssistant(
-			ai.NewClient(cfg.OpenAIKey, cfg.OpenAIBaseURL),
+			aiProvider(cfg),
 			ai.NewModelRouter(cfg.ModelFast, cfg.ModelReasoning, cfg.ModelVision),
 		),
 		ai.NewSearcher(cfg.SearchEndpoint, cfg.SearchAPIKey),
@@ -106,4 +111,13 @@ func run() error {
 	}
 	logger.Info("stopped")
 	return nil
+}
+
+// aiProvider builds the client for the configured vendor. Both speak the same
+// interface, so nothing downstream knows which one it got.
+func aiProvider(cfg config.Config) ai.Provider {
+	if cfg.AIProvider == config.ProviderAnthropic {
+		return ai.NewAnthropicClient(cfg.AnthropicKey, cfg.AnthropicBaseURL)
+	}
+	return ai.NewClient(cfg.OpenAIKey, cfg.OpenAIBaseURL)
 }

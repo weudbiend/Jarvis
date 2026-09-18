@@ -1,0 +1,237 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/option"
+)
+
+// Provider is everything the assistant needs from a model vendor. Both the
+// OpenAI-compatible client and the Anthropic one satisfy it, so switching
+// vendors is a decision made once at startup rather than a change to the agent
+// loop.
+type Provider interface {
+	Chat(ctx context.Context, request ChatRequest) (ChatResponse, error)
+}
+
+// AnthropicClient speaks the Messages API through the official SDK and presents
+// the same request and response shapes as the OpenAI-compatible client.
+//
+// The two APIs differ in three ways that matter here: the system prompt is its
+// own field rather than a message, tool arguments arrive as a JSON object
+// rather than a string, and the token counts are named differently. Everything
+// else the assistant sends — tools, images, plain turns — maps across directly.
+type AnthropicClient struct {
+	client anthropic.Client
+	hasKey bool
+}
+
+func NewAnthropicClient(apiKey, baseURL string) *AnthropicClient {
+	options := []option.RequestOption{option.WithAPIKey(apiKey)}
+	if baseURL != "" {
+		options = append(options, option.WithBaseURL(baseURL))
+	}
+	return &AnthropicClient{client: anthropic.NewClient(options...), hasKey: apiKey != ""}
+}
+
+func (c *AnthropicClient) Chat(ctx context.Context, request ChatRequest) (ChatResponse, error) {
+	if !c.hasKey {
+		return ChatResponse{}, ErrProviderUnavailable
+	}
+
+	system, messages := splitSystem(request.Messages)
+	params := anthropic.MessageNewParams{
+		Model:     anthropic.Model(request.Model),
+		MaxTokens: int64(request.MaxTokens),
+		Messages:  messages,
+	}
+	if params.MaxTokens == 0 {
+		params.MaxTokens = 1024
+	}
+	if len(system) > 0 {
+		// Marking the last system block caches the system prompt and the tool
+		// definitions together, since tools render before the system prompt.
+		// Below a model's minimum prefix this silently does nothing — it is
+		// 4096 tokens on Haiku 4.5 — so treat it as free insurance for when the
+		// prompt grows rather than as a saving we already have.
+		system[len(system)-1].CacheControl = anthropic.NewCacheControlEphemeralParam()
+		params.System = system
+	}
+	if request.Temperature > 0 {
+		params.Temperature = anthropic.Float(float64(request.Temperature))
+	}
+	if tools := anthropicTools(request.Tools); len(tools) > 0 {
+		params.Tools = tools
+	}
+
+	message, err := c.client.Messages.New(ctx, params)
+	if err != nil {
+		return ChatResponse{}, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
+	}
+	return anthropicResponse(message), nil
+}
+
+// splitSystem lifts the system turns out of the message list, because the
+// Messages API takes them as a separate field.
+func splitSystem(messages []Message) ([]anthropic.TextBlockParam, []anthropic.MessageParam) {
+	var system []anthropic.TextBlockParam
+	var turns []anthropic.MessageParam
+	for _, message := range messages {
+		switch message.Role {
+		case "system":
+			if text := contentToString(message.Content); text != "" {
+				system = append(system, anthropic.TextBlockParam{Text: text})
+			}
+		case "assistant":
+			if blocks := anthropicContent(message.Content); len(blocks) > 0 {
+				turns = append(turns, anthropic.NewAssistantMessage(blocks...))
+			}
+		default:
+			if blocks := anthropicContent(message.Content); len(blocks) > 0 {
+				turns = append(turns, anthropic.NewUserMessage(blocks...))
+			}
+		}
+	}
+	return system, turns
+}
+
+// anthropicContent converts one message body. Plain text is the common case;
+// the screenshot path sends the multimodal blocks that ImageContent builds.
+func anthropicContent(content any) []anthropic.ContentBlockParamUnion {
+	switch value := content.(type) {
+	case string:
+		if strings.TrimSpace(value) == "" {
+			return nil
+		}
+		return []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(value)}
+	case []map[string]any:
+		parts := make([]any, 0, len(value))
+		for _, block := range value {
+			parts = append(parts, block)
+		}
+		return anthropicBlocks(parts)
+	case []any:
+		return anthropicBlocks(value)
+	default:
+		return nil
+	}
+}
+
+func anthropicBlocks(parts []any) []anthropic.ContentBlockParamUnion {
+	var blocks []anthropic.ContentBlockParamUnion
+	for _, part := range parts {
+		block, ok := part.(map[string]any)
+		if !ok {
+			continue
+		}
+		switch block["type"] {
+		case "text":
+			if text, ok := block["text"].(string); ok && text != "" {
+				blocks = append(blocks, anthropic.NewTextBlock(text))
+			}
+		case "image_url":
+			mediaType, data := decodeDataURL(block)
+			if data != "" {
+				blocks = append(blocks, anthropic.NewImageBlockBase64(mediaType, data))
+			}
+		}
+	}
+	return blocks
+}
+
+// decodeDataURL pulls the media type and the payload out of the data: URL that
+// the OpenAI shape carries an image in.
+func decodeDataURL(block map[string]any) (mediaType, data string) {
+	wrapper, ok := block["image_url"].(map[string]string)
+	url := ""
+	if ok {
+		url = wrapper["url"]
+	} else if generic, ok := block["image_url"].(map[string]any); ok {
+		url, _ = generic["url"].(string)
+	}
+	if !strings.HasPrefix(url, "data:") {
+		return "", ""
+	}
+	header, payload, found := strings.Cut(strings.TrimPrefix(url, "data:"), ",")
+	if !found {
+		return "", ""
+	}
+	mediaType = strings.TrimSuffix(header, ";base64")
+	if mediaType == "" {
+		mediaType = "image/png"
+	}
+	return mediaType, payload
+}
+
+func anthropicTools(tools []Tool) []anthropic.ToolUnionParam {
+	converted := make([]anthropic.ToolUnionParam, 0, len(tools))
+	for _, tool := range tools {
+		var schema struct {
+			Properties any      `json:"properties"`
+			Required   []string `json:"required"`
+		}
+		// A tool whose schema will not parse is dropped rather than sent
+		// half-formed: the model would call it with arguments nobody can
+		// validate.
+		if len(tool.Function.Parameters) > 0 {
+			if err := json.Unmarshal(tool.Function.Parameters, &schema); err != nil {
+				continue
+			}
+		}
+		definition := anthropic.ToolParam{
+			Name:        tool.Function.Name,
+			Description: anthropic.String(tool.Function.Description),
+			InputSchema: anthropic.ToolInputSchemaParam{
+				Properties: schema.Properties,
+				Required:   schema.Required,
+			},
+		}
+		converted = append(converted, anthropic.ToolUnionParam{OfTool: &definition})
+	}
+	return converted
+}
+
+func anthropicResponse(message *anthropic.Message) ChatResponse {
+	var text strings.Builder
+	var calls []ToolCall
+	for _, block := range message.Content {
+		switch variant := block.AsAny().(type) {
+		case anthropic.TextBlock:
+			text.WriteString(variant.Text)
+		case anthropic.ToolUseBlock:
+			arguments := string(variant.Input)
+			if arguments == "" {
+				arguments = "{}"
+			}
+			calls = append(calls, ToolCall{
+				ID:       variant.ID,
+				Type:     "function",
+				Function: FunctionCall{Name: variant.Name, Arguments: arguments},
+			})
+		}
+	}
+
+	var response ChatResponse
+	response.Choices = []struct {
+		Message      Message `json:"message"`
+		FinishReason string  `json:"finish_reason"`
+	}{{
+		Message: Message{
+			Role:      "assistant",
+			Content:   text.String(),
+			ToolCalls: calls,
+		},
+		FinishReason: string(message.StopReason),
+	}}
+	// Cached tokens are counted separately by the API but are still input the
+	// user was billed for, so the panel sees the true total. Cache reads cost
+	// less than fresh input, which makes the estimate an upper bound.
+	response.Usage.PromptTokens = int(message.Usage.InputTokens +
+		message.Usage.CacheReadInputTokens + message.Usage.CacheCreationInputTokens)
+	response.Usage.CompletionTokens = int(message.Usage.OutputTokens)
+	return response
+}

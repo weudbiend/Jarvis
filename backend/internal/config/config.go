@@ -14,21 +14,26 @@ import (
 )
 
 type Config struct {
-	Addr            string
-	DatabaseURL     string
-	RedisURL        string
-	JWTSecret       []byte
-	TokenTTL        time.Duration
-	OpenAIKey       string
-	OpenAIBaseURL   string
-	ModelFast       string
-	ModelReasoning  string
-	ModelVision     string
-	SearchAPIKey    string
-	SearchEndpoint  string
-	RateLimitPerMin int
-	FreeDailyQuota  int
-	Environment     string
+	Addr        string
+	DatabaseURL string
+	RedisURL    string
+	JWTSecret   []byte
+	TokenTTL    time.Duration
+
+	// Which vendor serves assistant requests: "anthropic" or "openai".
+	AIProvider       string
+	OpenAIKey        string
+	OpenAIBaseURL    string
+	AnthropicKey     string
+	AnthropicBaseURL string
+	ModelFast        string
+	ModelReasoning   string
+	ModelVision      string
+	SearchAPIKey     string
+	SearchEndpoint   string
+	RateLimitPerMin  int
+	FreeDailyQuota   int
+	Environment      string
 
 	// First-run credentials for the operator panel. Used only while the admins
 	// table is empty; afterwards the panel manages its own credentials.
@@ -46,26 +51,30 @@ type Config struct {
 // rather than starting a server that cannot serve.
 func Load() (Config, error) {
 	cfg := Config{
-		Addr:            listenAddr(),
-		DatabaseURL:     firstSet("JARVIS_DATABASE_URL", "DATABASE_URL"),
-		RedisURL:        firstSet("JARVIS_REDIS_URL", "REDIS_URL"),
-		TokenTTL:        envDuration("JARVIS_TOKEN_TTL", 720*time.Hour),
-		OpenAIKey:       os.Getenv("JARVIS_OPENAI_API_KEY"),
-		OpenAIBaseURL:   env("JARVIS_OPENAI_BASE_URL", "https://api.openai.com/v1"),
-		ModelFast:       env("JARVIS_MODEL_FAST", "gpt-4o-mini"),
-		ModelReasoning:  env("JARVIS_MODEL_REASONING", "gpt-4o"),
-		ModelVision:     env("JARVIS_MODEL_VISION", "gpt-4o"),
-		SearchAPIKey:    os.Getenv("JARVIS_SEARCH_API_KEY"),
-		SearchEndpoint:  env("JARVIS_SEARCH_ENDPOINT", ""),
-		RateLimitPerMin: envInt("JARVIS_RATE_LIMIT_PER_MIN", 60),
-		FreeDailyQuota:  envInt("JARVIS_FREE_DAILY_QUOTA", 500),
-		Environment:     env("JARVIS_ENV", "development"),
-		AdminUsername:   os.Getenv("JARVIS_ADMIN_USERNAME"),
-		AdminPassword:   os.Getenv("JARVIS_ADMIN_PASSWORD"),
-		DownloadURL:     os.Getenv("JARVIS_DOWNLOAD_URL"),
-		AppVersion:      os.Getenv("JARVIS_APP_VERSION"),
+		Addr:             listenAddr(),
+		DatabaseURL:      firstSet("JARVIS_DATABASE_URL", "DATABASE_URL"),
+		RedisURL:         firstSet("JARVIS_REDIS_URL", "REDIS_URL"),
+		TokenTTL:         envDuration("JARVIS_TOKEN_TTL", 720*time.Hour),
+		OpenAIKey:        os.Getenv("JARVIS_OPENAI_API_KEY"),
+		OpenAIBaseURL:    env("JARVIS_OPENAI_BASE_URL", "https://api.openai.com/v1"),
+		AnthropicKey:     os.Getenv("JARVIS_ANTHROPIC_API_KEY"),
+		AnthropicBaseURL: env("JARVIS_ANTHROPIC_BASE_URL", ""),
+		SearchAPIKey:     os.Getenv("JARVIS_SEARCH_API_KEY"),
+		SearchEndpoint:   env("JARVIS_SEARCH_ENDPOINT", ""),
+		RateLimitPerMin:  envInt("JARVIS_RATE_LIMIT_PER_MIN", 60),
+		FreeDailyQuota:   envInt("JARVIS_FREE_DAILY_QUOTA", 500),
+		Environment:      env("JARVIS_ENV", "development"),
+		AdminUsername:    os.Getenv("JARVIS_ADMIN_USERNAME"),
+		AdminPassword:    os.Getenv("JARVIS_ADMIN_PASSWORD"),
+		DownloadURL:      os.Getenv("JARVIS_DOWNLOAD_URL"),
+		AppVersion:       os.Getenv("JARVIS_APP_VERSION"),
 	}
 	cfg.SecureCookies = cfg.IsProduction() || env("JARVIS_SECURE_COOKIES", "") == "true"
+	cfg.AIProvider = resolveProvider(cfg)
+	fast, reasoning, vision := defaultModels(cfg.AIProvider)
+	cfg.ModelFast = env("JARVIS_MODEL_FAST", fast)
+	cfg.ModelReasoning = env("JARVIS_MODEL_REASONING", reasoning)
+	cfg.ModelVision = env("JARVIS_MODEL_VISION", vision)
 
 	secret := os.Getenv("JARVIS_JWT_SECRET")
 	if len(secret) < 32 {
@@ -86,7 +95,44 @@ func Load() (Config, error) {
 func (c Config) IsProduction() bool { return strings.EqualFold(c.Environment, "production") }
 
 // AIConfigured reports whether assistant requests can be served at all.
-func (c Config) AIConfigured() bool { return c.OpenAIKey != "" }
+func (c Config) AIConfigured() bool {
+	if c.AIProvider == ProviderAnthropic {
+		return c.AnthropicKey != ""
+	}
+	return c.OpenAIKey != ""
+}
+
+const (
+	ProviderAnthropic = "anthropic"
+	ProviderOpenAI    = "openai"
+)
+
+// resolveProvider takes the setting when there is one, and otherwise picks the
+// vendor whose key is present. Naming a provider with no key is left alone: the
+// server starts, says so in the log, and answers 502 rather than quietly
+// billing an account the operator did not mean to use.
+func resolveProvider(cfg Config) string {
+	switch strings.ToLower(env("JARVIS_AI_PROVIDER", "")) {
+	case ProviderAnthropic:
+		return ProviderAnthropic
+	case ProviderOpenAI:
+		return ProviderOpenAI
+	}
+	if cfg.AnthropicKey != "" {
+		return ProviderAnthropic
+	}
+	return ProviderOpenAI
+}
+
+// defaultModels is the tiering each vendor gets when the deployment names no
+// models: a small model for ordinary turns, a stronger one for multi-step plans
+// and for screenshots.
+func defaultModels(provider string) (fast, reasoning, vision string) {
+	if provider == ProviderAnthropic {
+		return "claude-haiku-4-5", "claude-sonnet-5", "claude-sonnet-5"
+	}
+	return "gpt-4o-mini", "gpt-4o", "gpt-4o"
+}
 
 // listenAddr honours PORT, which most hosted platforms set for you.
 func listenAddr() string {
@@ -143,7 +189,7 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 
 func (c Config) String() string {
 	// Never print secrets (README §40).
-	return fmt.Sprintf("addr=%s env=%s models=[%s %s %s] redis=%t search=%t",
-		c.Addr, c.Environment, c.ModelFast, c.ModelReasoning, c.ModelVision,
+	return fmt.Sprintf("addr=%s env=%s provider=%s models=[%s %s %s] redis=%t search=%t",
+		c.Addr, c.Environment, c.AIProvider, c.ModelFast, c.ModelReasoning, c.ModelVision,
 		c.RedisURL != "", c.SearchAPIKey != "")
 }

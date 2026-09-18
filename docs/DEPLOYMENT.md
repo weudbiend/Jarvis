@@ -41,7 +41,7 @@ fly postgres attach jarvis-db
 # 5. Set the secrets — nothing sensitive goes into the repository
 fly secrets set \
   JARVIS_JWT_SECRET="$(openssl rand -hex 32)" \
-  JARVIS_OPENAI_API_KEY="sk-..." \
+  JARVIS_ANTHROPIC_API_KEY="sk-ant-..." \
   JARVIS_ADMIN_USERNAME="..." \
   JARVIS_ADMIN_PASSWORD="..."
 
@@ -133,7 +133,7 @@ To run it without any questions — useful for a rebuild:
 ```bash
 JARVIS_SITE_ADDRESS=jarvis-8f3k.duckdns.org \
 JARVIS_ACME_EMAIL=you@example.com \
-JARVIS_OPENAI_API_KEY=sk-... \
+JARVIS_AI_KEY=sk-ant-... \
 DUCKDNS_TOKEN=your-token \
 bash install.sh
 ```
@@ -314,3 +314,44 @@ in — and the reason the table is worth backing up.
 * No CDN or multi-region. One machine, one database.
 * No paid plans or billing; the daily quota is the only spending control
   (`JARVIS_FREE_DAILY_QUOTA`).
+
+## Which model answers
+
+The server talks to one of two vendors, chosen by `JARVIS_AI_PROVIDER` in
+`deploy/.env` — or, when that is empty, by which key is present.
+
+| | Anthropic | OpenAI |
+| --- | --- | --- |
+| Key | `JARVIS_ANTHROPIC_API_KEY=sk-ant-...` | `JARVIS_OPENAI_API_KEY=sk-...` |
+| Ordinary turn | `claude-haiku-4-5` | `gpt-4o-mini` |
+| Multi-step plan | `claude-sonnet-5` | `gpt-4o` |
+| Screenshot | `claude-sonnet-5` | `gpt-4o` |
+
+Those are defaults, not limits: naming a model in `JARVIS_MODEL_FAST`,
+`JARVIS_MODEL_REASONING` or `JARVIS_MODEL_VISION` overrides the tier it belongs
+to and leaves the others alone.
+
+Switching vendor on a running server is two lines and a restart:
+
+```bash
+cd /opt/jarvis
+sed -i 's|^JARVIS_ANTHROPIC_API_KEY=.*|JARVIS_ANTHROPIC_API_KEY=sk-ant-...|' deploy/.env
+sed -i 's|^JARVIS_AI_PROVIDER=.*|JARVIS_AI_PROVIDER=anthropic|' deploy/.env
+docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d
+docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env logs --tail 5 jarvis-server
+```
+
+The startup line names the provider and the three models it will use, so the log
+is how you confirm the switch took effect rather than assuming it did.
+
+What it costs per turn, at list prices, for a request of roughly 1500 input and
+120 output tokens: about $0.0003 on `gpt-4o-mini`, about $0.002 on
+`claude-haiku-4-5`. The admin panel estimates this per user from the token
+counts the provider reports; a model the price table does not know reports zero
+rather than a guess.
+
+Prompt caching is requested on every Anthropic call, but it only engages above a
+model-specific prefix size — 4096 tokens on Haiku 4.5 — which the system prompt
+and tool definitions do not currently reach. It costs nothing and starts working
+if they grow.
+

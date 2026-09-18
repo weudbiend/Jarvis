@@ -34,7 +34,7 @@
 #
 #   sudo JARVIS_SITE_ADDRESS=myjarvis.duckdns.org \
 #        JARVIS_ACME_EMAIL=me@example.com \
-#        JARVIS_OPENAI_API_KEY=sk-... \
+#        JARVIS_AI_KEY=sk-ant-... \
 #        DUCKDNS_TOKEN=... \
 #        bash install.sh
 #
@@ -100,6 +100,15 @@ ask() {
 	fi
 	printf -v "$__name" '%s' "$__value"
 }
+
+# The value a previous run wrote, so running the installer again never asks for
+# a secret it already has — and never overwrites one with an empty answer.
+read_existing() {
+	local key="$1"
+	[[ -f "$ENV_FILE" ]] || return 0
+	sed -n "s/^${key}=//p" "$ENV_FILE" | head -1
+}
+
 
 ask_secret() {
 	# ask_secret <variable> <prompt> [optional]
@@ -222,13 +231,43 @@ esac
 
 # Optional: the server is useful before the AI key exists — accounts, the panel
 # and the health check all work, and assistant calls answer 502 until it is set.
-ask_secret JARVIS_OPENAI_API_KEY "OpenAI API key (sk-... , or press Enter to add it later)" optional
-if [[ -z "${JARVIS_OPENAI_API_KEY:-}" ]]; then
-	JARVIS_OPENAI_API_KEY=""
-	warn "No AI key yet. Everything else will run; assistant requests will answer 502."
-	warn "Add it later:  nano $ENV_FILE  then  jarvis-update"
-elif [[ "$JARVIS_OPENAI_API_KEY" != sk-* ]]; then
-	warn "That key does not start with sk- — continuing anyway."
+JARVIS_OPENAI_API_KEY="${JARVIS_OPENAI_API_KEY:-$(read_existing JARVIS_OPENAI_API_KEY)}"
+JARVIS_ANTHROPIC_API_KEY="${JARVIS_ANTHROPIC_API_KEY:-$(read_existing JARVIS_ANTHROPIC_API_KEY)}"
+JARVIS_AI_PROVIDER="${JARVIS_AI_PROVIDER:-$(read_existing JARVIS_AI_PROVIDER)}"
+JARVIS_MODEL_FAST="${JARVIS_MODEL_FAST:-$(read_existing JARVIS_MODEL_FAST)}"
+JARVIS_MODEL_REASONING="${JARVIS_MODEL_REASONING:-$(read_existing JARVIS_MODEL_REASONING)}"
+JARVIS_MODEL_VISION="${JARVIS_MODEL_VISION:-$(read_existing JARVIS_MODEL_VISION)}"
+
+if [[ -n "$JARVIS_ANTHROPIC_API_KEY" || -n "$JARVIS_OPENAI_API_KEY" ]]; then
+	ok "keeping the AI key already in $ENV_FILE"
+else
+	# One question for either vendor: an Anthropic key starts with sk-ant-, an
+	# OpenAI key with sk-, so the answer itself says which provider to configure.
+	ask_secret JARVIS_AI_KEY "AI key — Anthropic (sk-ant-...) or OpenAI (sk-...), or press Enter to add it later" optional
+	case "${JARVIS_AI_KEY:-}" in
+	sk-ant-*)
+		JARVIS_ANTHROPIC_API_KEY="$JARVIS_AI_KEY"
+		JARVIS_AI_PROVIDER=anthropic
+		ok "Anthropic key accepted — Claude Haiku 4.5 for ordinary turns, Sonnet 5 for plans"
+		;;
+	sk-*)
+		JARVIS_OPENAI_API_KEY="$JARVIS_AI_KEY"
+		JARVIS_AI_PROVIDER=openai
+		ok "OpenAI key accepted — gpt-4o-mini for ordinary turns, gpt-4o for plans"
+		;;
+	"")
+		warn "No AI key yet. Everything else will run; assistant requests will answer 502."
+		warn "Add it later:  nano $ENV_FILE  then  jarvis-update"
+		;;
+	*)
+		# Not a shape either vendor uses. Guessing wrong would send the key to the
+		# other one, so ask rather than decide.
+		JARVIS_ANTHROPIC_API_KEY="$JARVIS_AI_KEY"
+		JARVIS_AI_PROVIDER=anthropic
+		warn "That key looks like neither sk-ant- nor sk-. Storing it as an Anthropic key;"
+		warn "if that is wrong, move it to JARVIS_OPENAI_API_KEY in $ENV_FILE."
+		;;
+	esac
 fi
 
 # ------------------------------------------------------------ packages ------
@@ -374,12 +413,6 @@ step "Secrets"
 # Reuse anything a previous run generated: regenerating JARVIS_JWT_SECRET would
 # sign every existing user out, and a new POSTGRES_PASSWORD would lock the server
 # out of its own database.
-read_existing() {
-	local key="$1"
-	[[ -f "$ENV_FILE" ]] || return 0
-	sed -n "s/^${key}=//p" "$ENV_FILE" | head -1
-}
-
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(read_existing POSTGRES_PASSWORD)}"
 JARVIS_JWT_SECRET="${JARVIS_JWT_SECRET:-$(read_existing JARVIS_JWT_SECRET)}"
 JARVIS_ADMIN_USERNAME="${JARVIS_ADMIN_USERNAME:-$(read_existing JARVIS_ADMIN_USERNAME)}"
@@ -415,7 +448,18 @@ JARVIS_BIND_PORT=$JARVIS_BIND_PORT
 
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 JARVIS_JWT_SECRET=$JARVIS_JWT_SECRET
+# Which vendor answers assistant requests, and its key. Leaving the provider
+# empty picks Anthropic when its key is set, OpenAI otherwise.
+JARVIS_AI_PROVIDER=$JARVIS_AI_PROVIDER
+JARVIS_ANTHROPIC_API_KEY=$JARVIS_ANTHROPIC_API_KEY
 JARVIS_OPENAI_API_KEY=$JARVIS_OPENAI_API_KEY
+
+# Empty means the default for the provider above:
+#   anthropic  claude-haiku-4-5 / claude-sonnet-5 / claude-sonnet-5
+#   openai     gpt-4o-mini / gpt-4o / gpt-4o
+JARVIS_MODEL_FAST=$JARVIS_MODEL_FAST
+JARVIS_MODEL_REASONING=$JARVIS_MODEL_REASONING
+JARVIS_MODEL_VISION=$JARVIS_MODEL_VISION
 
 # Used only while the admins table is empty; after the first sign-in the panel
 # owns its own credentials and these two can be removed.

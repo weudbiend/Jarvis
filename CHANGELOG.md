@@ -4,6 +4,61 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — a choice of model vendor
+
+**Why:** the backend spoke only the OpenAI chat-completions protocol, so the
+model was effectively fixed at install time. A phone assistant makes one small
+call per turn, thousands of times a day, which makes the cheap tier the model
+that matters, and it should be possible to pick the vendor for it.
+
+### Added
+
+- `internal/ai/anthropic.go` — the Messages API through the official Go SDK,
+  behind the same `Provider` interface the OpenAI-compatible client satisfies.
+  It maps the system turns into the `system` field, tool definitions into
+  `tools`, a screenshot's data URL into a base64 image block, and `tool_use`
+  blocks back into the tool calls the device already understands. Cached input
+  tokens are counted as input, so the panel's estimate is an upper bound rather
+  than an undercount.
+- `JARVIS_AI_PROVIDER`, `JARVIS_ANTHROPIC_API_KEY` and
+  `JARVIS_ANTHROPIC_BASE_URL`. An empty provider picks Anthropic when its key is
+  present and OpenAI otherwise; naming a provider whose key is missing is left
+  as chosen, and the server reports itself unconfigured rather than quietly
+  billing the other account.
+- Per-provider model defaults: `claude-haiku-4-5` / `claude-sonnet-5` /
+  `claude-sonnet-5`, or `gpt-4o-mini` / `gpt-4o` / `gpt-4o`. Naming any tier
+  overrides only that tier.
+
+### Changed
+
+- `deploy/docker-compose.prod.yml` passes the provider, both keys, both base
+  URLs and the three model names. Before this it passed the key alone, so a
+  deployment could not change model without a new image.
+- `deploy/install.sh` asks one question for either vendor and reads the shape of
+  the answer: `sk-ant-` is Anthropic, `sk-` is OpenAI.
+
+### Fixed
+
+- Re-running `deploy/install.sh` asked for the AI key again and wrote an empty
+  value when the answer was empty, wiping a working key. It now reuses what is
+  already in `deploy/.env`, as it always did for the database password and the
+  signing secret.
+
+### Not done
+
+- No streaming, no extended thinking, no server-side tools. The agent loop sends
+  one request per step and waits, which is what the device expects.
+- The estimator holds list prices for five models; anything else reports zero.
+
+### Tested
+
+- `go test ./...` — 5 new tests over the Anthropic translation (system turns,
+  screenshot blocks, tool schemas, tool-use and usage decoding, missing key) and
+  5 over provider resolution and model defaults.
+- `shellcheck deploy/install.sh`.
+- Not tested against the live Anthropic API from here: no key in this
+  environment. The translation is covered by decoding a recorded response shape.
+
 ## Unreleased — staged install
 
 **Why:** setting a server up happens in stages — get it running, add the domain,

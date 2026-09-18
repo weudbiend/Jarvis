@@ -47,11 +47,11 @@ type DecisionCall struct {
 }
 
 type Assistant struct {
-	client *Client
+	client Provider
 	router *ModelRouter
 }
 
-func NewAssistant(client *Client, router *ModelRouter) *Assistant {
+func NewAssistant(client Provider, router *ModelRouter) *Assistant {
 	return &Assistant{client: client, router: router}
 }
 
