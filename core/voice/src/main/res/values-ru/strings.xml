@@ -27,4 +27,11 @@
     <string name="assistant_ambiguous_target">%1$s Кого именно вы имели в виду?</string>
     <string name="assistant_network_unavailable">Сейчас нет подключения к сети.</string>
     <string name="assistant_tool_failed">Не получилось: %1$s</string>
+    <string-array name="assistant_wake_acknowledged">
+        <item>Да, чем могу помочь?</item>
+        <item>Слушаю вас.</item>
+        <item>Привет, что нужно сделать?</item>
+        <item>Я здесь. Говорите.</item>
+        <item>Да, слушаю.</item>
+    </string-array>
 </resources>

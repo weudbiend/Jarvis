@@ -4,6 +4,80 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — answers to its name, finishes the job, sounds like a person
+
+**Why:** four things reported from daily use. Saying "Jarvis" produced silence,
+so there was no way to tell it had heard. A typed "открой телеграм" worked, but
+"open Telegram, find Aziz, write to him" never got past the first step. The
+replies read like a status log. And the wake word fired during conversations
+*about* JARVIS, with a chime.
+
+### Fixed
+
+- **Being called by name gets an answer.** A bare wake word opened the
+  microphone silently, which is indistinguishable from not having been heard —
+  so the user said the name again, and that second attempt became the command.
+  JARVIS now speaks a short greeting, waits for it to finish, and only then
+  opens the microphone. The greeting is one of five per language rather than a
+  fixed sentence: it is the line heard most often in a day.
+- **Multi-step requests run to the end.** Three things stopped them:
+  - the screen was re-read only after an action that *succeeded* and claimed to
+    change it, so step three was planned against the screen from step one — a
+    tap that missed left the agent blind, which is exactly when it needs to look;
+  - the step limit was 8, and open → read → search → type → read → tap → tap →
+    type → send is nine before anything goes wrong;
+  - the time budget was 90s, which ran out around step six regardless.
+    Now: re-read after every round, 16 steps, 180s.
+- **A typed search could not be submitted.** There was no way to press the
+  keyboard's Search/Send key, so "find Aziz in Telegram" could reach the typing
+  step and go no further. New `press_enter` tool over `ACTION_IME_ENTER`, with a
+  clear failure that tells the agent to tap the visible button instead.
+- **The chosen tone never reached the model.** Style and verbosity rode along
+  with the memory block, which is null until the user approves a memory — so on
+  a fresh install, which is everyone at first, the model was never told. They
+  are in the per-turn device context now.
+- **The wake word fired mid-sentence.** It matched in the first three words;
+  talking *about* JARVIS to someone else would set it off. Two words now, which
+  still covers "эй, джарвис" and drops "а что там джарвис умеет".
+
+### Changed
+
+- The system prompt gained a section on finishing a task — the usual shape of a
+  multi-step request, that progress reports are not stopping points, and that
+  two or three attempts come before giving up — and its "how you talk" section
+  was rewritten: spoken word order, varied acknowledgements, no machinery in the
+  answer, no opening apologies, humour allowed when it is quick.
+- Speech recognition allows all three launch languages in one utterance on
+  Android 14+ (`EXTRA_ENABLE_LANGUAGE_SWITCH`, high precision), instead of being
+  pinned to the assistant's language. The previous
+  `EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE` is gone: it forced every utterance into
+  one language, which is the opposite of what a trilingual user needs.
+- The wake-word notification is as quiet as Android permits: `IMPORTANCE_MIN`,
+  silent, no badge, no lights, no vibration.
+
+### Not done
+
+- The background notification cannot be removed. Android will not let an app
+  hold the microphone without one, and it should not; the above is the quietest
+  it is allowed to be.
+- The recogniser's own start-of-session chime is still only partly suppressed —
+  `RecognitionCue` mutes the system and notification streams, which does not
+  work on every vendor. A device that chimes through the music stream still
+  chimes.
+- Models are unchanged and deliberately mid-tier: haiku-4-5 for small talk,
+  sonnet-5 for commands and vision.
+
+### Tested
+
+- `go test ./...` green.
+- 76 Kotlin tests across the pure-JVM modules, 5 new: a ten-step request running
+  to completion rather than hitting the limit, the screen re-read after a failed
+  tap, and three over wake-word position.
+- Not compiled here: the Android modules. This environment's network policy
+  blocks `dl.google.com`, so the Android Gradle plugin cannot be fetched. CI
+  builds them.
+- Nothing here has been run on a phone.
+
 ## Unreleased — JARVIS understands what was said
 
 **Why:** a conversation on real hardware went: "открой телеграм" → "Похоже,

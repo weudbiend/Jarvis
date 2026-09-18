@@ -34,16 +34,12 @@ class AgentContextBuilder(
     private val maxScreenElements: Int = 40,
 ) {
 
-    suspend fun memoryContext(settings: AssistantSettings): String? {
+    suspend fun memoryContext(): String? {
         val entries = memoryProvider()
             .filter { it.approved }
             .takeLast(maxMemoryEntries)
         if (entries.isEmpty()) return null
         return buildString {
-            append("language=").append(settings.language.tag)
-            append(" style=").append(settings.style.name.lowercase())
-            append(" verbosity=").append(settings.verbosity.name.lowercase())
-            appendLine()
             entries.forEach { entry ->
                 append("- [").append(entry.kind.name.lowercase()).append("] ")
                 appendLine(entry.content.take(200))
@@ -67,6 +63,12 @@ class AgentContextBuilder(
         append("local time: ").append(TIME_FORMAT.format(now))
         append(" (").append(zone.id).append(")\n")
         append("assistant language: ").append(settings.language.tag).append('\n')
+        // How the user asked to be spoken to used to ride along with the memory
+        // block, which is null until they have approved a memory — so on a fresh
+        // install, which is everyone at first, the model was never told. It
+        // belongs here, where it is sent every turn.
+        append("tone the user chose: ").append(settings.style.name.lowercase())
+        append(", ").append(settings.verbosity.name.lowercase()).append(" answers\n")
         append("input: ")
         append(
             when (channel) {

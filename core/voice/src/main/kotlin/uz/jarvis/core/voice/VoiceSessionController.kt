@@ -17,9 +17,11 @@ import uz.jarvis.core.common.Logger
 import uz.jarvis.core.common.NoOpLogger
 import uz.jarvis.domain.assistant.AgentEvent
 import uz.jarvis.domain.assistant.AgentStopReason
+import uz.jarvis.domain.assistant.AssistantMessage
 import uz.jarvis.domain.assistant.AssistantMessageRenderer
 import uz.jarvis.domain.assistant.AssistantRequest
 import uz.jarvis.domain.assistant.InputChannel
+import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.assistant.PendingConfirmation
 import uz.jarvis.domain.audio.SpeechError
 import uz.jarvis.domain.audio.SpeechEvent
@@ -82,6 +84,9 @@ class VoiceSessionController(
     private var turnJob: Job? = null
     private var listenJob: Job? = null
 
+    /** Speaking the answer to the wake word, before the microphone opens. */
+    private var greetJob: Job? = null
+
     init {
         scope.launch {
             for (text in speechQueue) {
@@ -130,12 +135,42 @@ class VoiceSessionController(
     private fun beginTurnFrom(detection: WakeWordDetection) {
         val command = detection.command.trim()
         if (command.isEmpty()) {
-            startListening()
+            answerAndListen()
             return
         }
         pauseWakeWordListening()
         _state.value = _state.value.copy(microphone = MicrophoneState.IDLE, partialTranscript = "")
         submit(command, InputChannel.VOICE)
+    }
+
+    /**
+     * Answers the user's own name, then opens the microphone for the request.
+     *
+     * Being called by name and getting silence is indistinguishable from not
+     * being heard, so the user says the name again — and the microphone that
+     * opened silently records that second attempt instead of the command. The
+     * answer is spoken to the end before the microphone opens, or JARVIS
+     * transcribes its own greeting as the request.
+     */
+    private fun answerAndListen() {
+        pauseWakeWordListening()
+        greetJob?.cancel()
+        // Deliberately not listenJob: startListening() returns early when that
+        // job is alive, and the greeting runs inside it, so the microphone
+        // would never open.
+        greetJob = scope.launch {
+            val settings = settingsProvider()
+            val greeting = messages.render(AssistantMessage.local(LocalMessageId.WAKE_ACKNOWLEDGED))
+            _state.value = _state.value.copy(
+                phase = VoicePhase.SPEAKING,
+                lastReply = greeting,
+                microphone = MicrophoneState.IDLE,
+                error = null,
+            )
+            speak(greeting, settings)
+            _state.value = _state.value.copy(phase = VoicePhase.IDLE)
+            if (scope.isActive) startListening()
+        }
     }
 
     /** Turns the gate off until the user asks for it again. */
@@ -154,7 +189,11 @@ class VoiceSessionController(
     }
 
     private fun resumeWakeWordIfWanted() {
-        if (wakeWordWanted && listenJob?.isActive != true && turnJob?.isActive != true) {
+        if (wakeWordWanted &&
+            listenJob?.isActive != true &&
+            turnJob?.isActive != true &&
+            greetJob?.isActive != true
+        ) {
             startWakeWordListening()
         }
     }
@@ -232,6 +271,8 @@ class VoiceSessionController(
         turnJob = null
         listenJob?.cancel()
         listenJob = null
+        greetJob?.cancel()
+        greetJob = null
         textToSpeech.stop()
         while (speechQueue.tryReceive().isSuccess) Unit
         spoken.clear()
@@ -385,6 +426,7 @@ class VoiceSessionController(
         stopWakeWordListening()
         stopListening()
         turnJob?.cancel()
+        greetJob?.cancel()
         textToSpeech.stop()
     }
 

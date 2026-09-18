@@ -11,37 +11,52 @@ import uz.jarvis.domain.assistant.LocalMessageId
  *
  * The `when` is exhaustive on purpose: adding a [LocalMessageId] without a
  * translation is a compile error, not a sentence that silently falls back to
- * English.
+ * English. It returns the finished string rather than a resource id because not
+ * every message is one string — the wake greeting is a set of them.
  */
 class AndroidAssistantMessages(private val context: Context) : AssistantMessageRenderer {
 
     override fun render(message: AssistantMessage): String = when (message) {
         is AssistantMessage.Model -> message.text
-        is AssistantMessage.Local -> context.getString(resourceFor(message.id), *message.arguments.toTypedArray())
+        is AssistantMessage.Local -> render(message.id, message.arguments.toTypedArray())
     }
 
-    private fun resourceFor(id: LocalMessageId): Int = when (id) {
-        LocalMessageId.ACK_DONE -> R.string.assistant_ack_done
-        LocalMessageId.ACK_BACK -> R.string.assistant_ack_back
-        LocalMessageId.ACK_HOME -> R.string.assistant_ack_home
-        LocalMessageId.CANCELLED -> R.string.assistant_cancelled
-        LocalMessageId.CONFIRM_ACTION -> R.string.assistant_confirm_action
-        LocalMessageId.CONFIRMATION_UNCLEAR -> R.string.assistant_confirmation_unclear
-        LocalMessageId.OFFLINE_LIMITED -> R.string.assistant_offline_limited
-        LocalMessageId.BACKEND_UNREACHABLE -> R.string.assistant_backend_unreachable
-        LocalMessageId.NOT_SIGNED_IN -> R.string.assistant_not_signed_in
-        LocalMessageId.QUOTA_REACHED -> R.string.assistant_quota_reached
-        LocalMessageId.AI_UNAVAILABLE -> R.string.assistant_ai_unavailable
-        LocalMessageId.SERVER_ERROR -> R.string.assistant_server_error
-        LocalMessageId.RETRIES_EXHAUSTED -> R.string.assistant_retries_exhausted
-        LocalMessageId.STEP_LIMIT_REACHED -> R.string.assistant_step_limit
-        LocalMessageId.TIME_BUDGET_REACHED -> R.string.assistant_time_budget
-        LocalMessageId.MISSING_PERMISSION -> R.string.assistant_missing_permission
-        LocalMessageId.ACCESSIBILITY_UNAVAILABLE -> R.string.assistant_accessibility_unavailable
-        LocalMessageId.ELEMENT_NOT_FOUND -> R.string.assistant_element_not_found
-        LocalMessageId.APP_NOT_FOUND -> R.string.assistant_app_not_found
-        LocalMessageId.AMBIGUOUS_TARGET -> R.string.assistant_ambiguous_target
-        LocalMessageId.NETWORK_UNAVAILABLE -> R.string.assistant_network_unavailable
-        LocalMessageId.TOOL_FAILED -> R.string.assistant_tool_failed
+    private fun render(id: LocalMessageId, arguments: Array<String>): String = when (id) {
+        // Not one fixed sentence: this is the line the user hears most often,
+        // and an assistant that answers its name with the same six words every
+        // time sounds like a doorbell.
+        LocalMessageId.WAKE_ACKNOWLEDGED -> oneOf(R.array.assistant_wake_acknowledged)
+
+        LocalMessageId.ACK_DONE -> string(R.string.assistant_ack_done, arguments)
+        LocalMessageId.ACK_BACK -> string(R.string.assistant_ack_back, arguments)
+        LocalMessageId.ACK_HOME -> string(R.string.assistant_ack_home, arguments)
+        LocalMessageId.CANCELLED -> string(R.string.assistant_cancelled, arguments)
+        LocalMessageId.CONFIRM_ACTION -> string(R.string.assistant_confirm_action, arguments)
+        LocalMessageId.CONFIRMATION_UNCLEAR -> string(R.string.assistant_confirmation_unclear, arguments)
+        LocalMessageId.OFFLINE_LIMITED -> string(R.string.assistant_offline_limited, arguments)
+        LocalMessageId.BACKEND_UNREACHABLE -> string(R.string.assistant_backend_unreachable, arguments)
+        LocalMessageId.NOT_SIGNED_IN -> string(R.string.assistant_not_signed_in, arguments)
+        LocalMessageId.QUOTA_REACHED -> string(R.string.assistant_quota_reached, arguments)
+        LocalMessageId.AI_UNAVAILABLE -> string(R.string.assistant_ai_unavailable, arguments)
+        LocalMessageId.SERVER_ERROR -> string(R.string.assistant_server_error, arguments)
+        LocalMessageId.RETRIES_EXHAUSTED -> string(R.string.assistant_retries_exhausted, arguments)
+        LocalMessageId.STEP_LIMIT_REACHED -> string(R.string.assistant_step_limit, arguments)
+        LocalMessageId.TIME_BUDGET_REACHED -> string(R.string.assistant_time_budget, arguments)
+        LocalMessageId.MISSING_PERMISSION -> string(R.string.assistant_missing_permission, arguments)
+        LocalMessageId.ACCESSIBILITY_UNAVAILABLE -> string(R.string.assistant_accessibility_unavailable, arguments)
+        LocalMessageId.ELEMENT_NOT_FOUND -> string(R.string.assistant_element_not_found, arguments)
+        LocalMessageId.APP_NOT_FOUND -> string(R.string.assistant_app_not_found, arguments)
+        LocalMessageId.AMBIGUOUS_TARGET -> string(R.string.assistant_ambiguous_target, arguments)
+        LocalMessageId.NETWORK_UNAVAILABLE -> string(R.string.assistant_network_unavailable, arguments)
+        LocalMessageId.TOOL_FAILED -> string(R.string.assistant_tool_failed, arguments)
+    }
+
+    private fun string(resource: Int, arguments: Array<String>): String =
+        context.getString(resource, *arguments)
+
+    /** One of the translated variants, chosen fresh each time. */
+    private fun oneOf(arrayResource: Int): String {
+        val variants = context.resources.getStringArray(arrayResource)
+        return if (variants.isEmpty()) "" else variants.random()
     }
 }

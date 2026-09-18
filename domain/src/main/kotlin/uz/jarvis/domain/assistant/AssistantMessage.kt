@@ -34,6 +34,16 @@ sealed interface AssistantMessage {
  * than English leaking into an Uzbek conversation.
  */
 enum class LocalMessageId {
+    /**
+     * JARVIS heard its name and nothing after it, so it answers and opens the
+     * microphone for whatever comes next.
+     *
+     * Rendered from a set of variants rather than one sentence. This is the line
+     * the user hears most often in a day, and hearing the same six words every
+     * single time is the most robotic thing the assistant does.
+     */
+    WAKE_ACKNOWLEDGED,
+
     /** A deterministic local action finished. */
     ACK_DONE,
 

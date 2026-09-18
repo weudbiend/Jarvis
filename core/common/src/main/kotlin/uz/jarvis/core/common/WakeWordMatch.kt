@@ -49,7 +49,16 @@ object WakeWordMatch {
         return best
     }
 
-    private const val MAX_POSITION = 3
+    /**
+     * How far into a sentence the wake word may be and still count.
+     *
+     * Two words, so "Jarvis, …" and "эй, джарвис …" are heard and "а что там
+     * джарвис умеет" is not. It was three, which mostly bought mid-sentence
+     * mentions — and a wake word that fires while the user is talking about it
+     * to someone else is the one failure that makes people switch the feature
+     * off.
+     */
+    private const val MAX_POSITION = 2
     private const val MARGIN = 0.05f
     private val WHITESPACE = Regex("\\s+")
 }

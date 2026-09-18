@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import uz.jarvis.domain.audio.SpeechError
 import uz.jarvis.domain.audio.SpeechEvent
 import uz.jarvis.domain.audio.SpeechRecognizer
+import uz.jarvis.domain.settings.AssistantLanguage
 
 /**
  * Speech-to-text on the platform recognizer (README §10).
@@ -121,7 +122,23 @@ class AndroidSpeechRecognizer(
             // which is how a Russian sentence ends up transcribed as English
             // words. The preference below is the one that is honoured.
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
-            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+            // Android 14 recognises several languages in one utterance and
+            // switches between them. JARVIS ships in three, and the user speaks
+            // all of them — a Russian speaker asking for an English channel name
+            // is an ordinary request, not an edge case. High precision rather
+            // than balanced: the switch should happen when the recogniser is
+            // sure, because a wrong switch is exactly the failure this is meant
+            // to fix.
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                putExtra(
+                    RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
+                    RecognizerIntent.LANGUAGE_SWITCH_HIGH_PRECISION,
+                )
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
+                    ArrayList(supportedLanguageTags(languageTag)),
+                )
+            }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MAX_RESULTS)
             // People pause mid-sentence while deciding what to ask for. The
@@ -163,6 +180,17 @@ class AndroidSpeechRecognizer(
         PlatformRecognizer.ERROR_RECOGNIZER_BUSY -> SpeechError.RECOGNIZER_BUSY
         else -> SpeechError.UNKNOWN
     }
+
+    /**
+     * The languages this utterance may be in, the spoken one first.
+     *
+     * Every language JARVIS ships in is allowed, because the user switches
+     * between them mid-conversation and a recogniser locked to one of them has
+     * to force what it hears into that language — which is how a Russian
+     * command came back as the English word that sounded closest.
+     */
+    private fun supportedLanguageTags(preferred: String): List<String> =
+        (listOf(preferred) + AssistantLanguage.entries.map { it.tag }).distinct()
 
     private companion object {
         /** How many rankings to ask the platform for. */

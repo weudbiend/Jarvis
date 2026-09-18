@@ -32,6 +32,7 @@ import uz.jarvis.domain.tool.ParameterType
 import uz.jarvis.domain.tool.Tool
 import uz.jarvis.domain.tool.ToolArguments
 import uz.jarvis.domain.tool.ToolCall
+import uz.jarvis.domain.tool.ToolErrorCode
 import uz.jarvis.domain.tool.ToolParameter
 import uz.jarvis.domain.tool.ToolResult
 import uz.jarvis.domain.tool.ToolSensitivity
@@ -392,6 +393,61 @@ class AgentLoopTest {
 
         // The accessibility service is off, so success must not be claimed blindly.
         assertFalse(gateway.requests[1].toolResults.single().verified)
+    }
+
+    @Test
+    fun `a request that takes many steps is not cut off halfway`() = runTest {
+        // "Open Telegram, find Aziz, write to him" is open, read, tap search,
+        // type, read, tap the contact, tap the field, type, send. The old limit
+        // of eight ended it somewhere around finding the contact, and the user
+        // was told JARVIS had given up on a request it was most of the way
+        // through.
+        val tool = FakeTool(openAppSpec, ToolResult.Success("did it"))
+        val steps = 10
+        val decisions = MutableList<AgentDecision>(steps) {
+            AgentDecision.CallTools(listOf(ToolCall("$it", "open_app", buildJsonObject { put("app_name", "x") })))
+        }
+        decisions += AgentDecision.Respond("Отправил.")
+        val (loop, _) = loop(
+            tools = listOf(tool),
+            decisions = decisions,
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        val outcome = outcomeOf(loop.handle(request("открой телеграм, найди Азиза и напиши ему")).toList())
+
+        assertEquals(AgentStopReason.COMPLETED, outcome.stopReason)
+        assertEquals(steps, tool.calls.size)
+    }
+
+    @Test
+    fun `the screen is re-read after a step fails, so the next one can recover`() = runTest {
+        val failing = FakeTool(
+            ToolSpec(
+                name = "click_element",
+                description = "Tap",
+                parameters = listOf(ToolParameter("text", ParameterType.STRING, "what")),
+                verification = VerificationPolicy.OBSERVE_SCREEN,
+            ),
+            ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, "no such element", recoverable = true),
+        )
+        val (loop, gateway) = loop(
+            tools = listOf(failing),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    listOf(ToolCall("1", "click_element", buildJsonObject { put("text", "Поиск") })),
+                ),
+                AgentDecision.Respond("Не нашёл кнопку поиска."),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        loop.handle(request("найди Азиза")).toList()
+
+        // A tap that missed still moves the screen as often as one that landed,
+        // and the model cannot pick a different target without seeing it.
+        val screen = requireNotNull(gateway.requests[1].screenContext)
+        assertTrue(screen, screen.contains("Aziz"))
     }
 
     @Test

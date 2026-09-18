@@ -30,4 +30,16 @@
     <string name="assistant_ambiguous_target">%1$s Which one did you mean?</string>
     <string name="assistant_network_unavailable">I have no network connection right now.</string>
     <string name="assistant_tool_failed">I couldn\'t do that: %1$s</string>
+    <!--
+        Said every time JARVIS is woken by name with no command after it. A
+        greeting repeated word for word all day is what makes an assistant sound
+        like a machine, so there are several and one is picked at random.
+    -->
+    <string-array name="assistant_wake_acknowledged">
+        <item>Yes? What can I do for you?</item>
+        <item>I\'m listening.</item>
+        <item>Hi — what do you need?</item>
+        <item>Go ahead.</item>
+        <item>Yes, I\'m here.</item>
+    </string-array>
 </resources>

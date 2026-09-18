@@ -272,7 +272,7 @@ class AgentLoop(
                 toolResults = toolResults,
                 availableTools = registry.availableSpecs(granted, online = true),
                 screenContext = screenContext,
-                memoryContext = contextBuilder.memoryContext(settings),
+                memoryContext = contextBuilder.memoryContext(),
                 conversationContext = contextBuilder.conversationContext(request.conversationId),
                 languageTag = settings.language.tag,
                 tier = modelRouter.route(
@@ -478,8 +478,20 @@ class AgentLoop(
 
                     toolResults = outcomes
                     userMessage = null
-                    if (needsScreenRefresh) {
-                        screenContext = contextBuilder.screenContext(uiObserver)
+                    // Re-read the screen after every round of tools, not only
+                    // after one that claimed to change it. A tap that failed
+                    // moves the screen just as often as one that worked, and
+                    // "open Telegram, find Aziz, write to him" is a sequence of
+                    // steps each of which is planned from what the last one
+                    // left on the display. Planning step three against the
+                    // screen from step one is why the second step never
+                    // happened.
+                    //
+                    // In full from here on: something is being acted on now, so
+                    // the elements are what a tool needs (§55), which is the
+                    // line the privacy setting draws.
+                    screenContext = contextBuilder.screenContext(uiObserver, ScreenDetail.FULL)
+                    if (needsScreenRefresh || screenContext != null) {
                         trace.record(
                             stage = AgentTrace.Stage.OBSERVE,
                             detail = screenContext?.lineSequence()?.firstOrNull() ?: "screen unavailable",
@@ -545,10 +557,27 @@ class AgentLoop(
 
     companion object {
         private const val TAG = "AgentLoop"
-        const val DEFAULT_MAX_STEPS = 8
 
-        /** One request may occupy the device for this long at most (§28). */
-        const val DEFAULT_BUDGET_MILLIS = 90_000L
+        /**
+         * How many plan-act-observe rounds one request gets.
+         *
+         * Eight was enough for "open Telegram" and nothing more. A request like
+         * "open Telegram, find Aziz and write to him" is open, read, tap search,
+         * type a name, read, tap the contact, tap the input, type, tap send —
+         * nine before anything goes wrong, and something usually does. The limit
+         * exists so a confused agent stops rather than loops (§28); it should
+         * not be the reason an ordinary three-part request is abandoned halfway.
+         */
+        const val DEFAULT_MAX_STEPS = 16
+
+        /**
+         * One request may occupy the device for this long at most (§28).
+         *
+         * Each round costs a model call plus a settle for the screen, so the old
+         * ninety seconds ran out around the sixth step — the budget, not the
+         * step limit, was what ended most multi-part requests.
+         */
+        const val DEFAULT_BUDGET_MILLIS = 180_000L
         private const val MAX_CONSECUTIVE_FAILURES = 3
     }
 }

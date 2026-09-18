@@ -54,6 +54,18 @@ class WakeWordMatchTest {
     }
 
     @Test
+    fun `a second word still wakes it`() {
+        // "Эй, джарвис" and "окей джарвис" are how people actually open.
+        assertEquals("включи свет", requireNotNull(WakeWordMatch.find("эй джарвис включи свет", "jarvis")).command)
+    }
+
+    @Test
+    fun `the third word does not`() {
+        // By then it is a sentence about JARVIS, not one addressed to it.
+        assertNull(WakeWordMatch.find("а что там джарвис умеет", "jarvis"))
+    }
+
+    @Test
     fun `an empty transcript is not a match`() {
         assertNull(WakeWordMatch.find("   ", "jarvis"))
     }

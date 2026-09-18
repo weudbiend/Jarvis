@@ -202,6 +202,67 @@ class TypeTextTool(private val controller: AccessibilityController) : Tool {
     }
 }
 
+/**
+ * Submits a text field — the Search, Send or Go key on the keyboard.
+ *
+ * Typing a contact's name into a search box leaves it sitting there; the results
+ * arrive when the field is submitted. Without this tool a request like "find
+ * Aziz in Telegram" could reach the typing step and go no further.
+ */
+class PressEnterTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "press_enter",
+        description = "Submit a text field: the keyboard's Search, Send or Go key. " +
+            "Use after typing into a search box that has no visible button.",
+        parameters = listOf(
+            ToolParameter(
+                name = "field",
+                type = ParameterType.STRING,
+                description = "Element id, hint or label of the field. Defaults to the focused one.",
+                required = false,
+            ),
+        ),
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val field = arguments.stringOrNull("field")
+
+        val target = if (field != null) {
+            controller.resolve(field.takeIf { it.startsWith("e") && it.drop(1).all(Char::isDigit) }, field)
+        } else {
+            val focused = controller.snapshot().editable().firstOrNull { it.focused }
+                ?: controller.snapshot().editable().firstOrNull()
+                ?: return ToolResult.Failure(
+                    ToolErrorCode.TARGET_NOT_FOUND,
+                    "No text field on this screen to submit",
+                )
+            controller.resolve(focused.id, null)
+        }
+
+        return when (target) {
+            is AccessibilityController.ResolveResult.Found ->
+                if (controller.pressEnter(target.node)) {
+                    ToolResult.Success("Submitted the field", verified = false)
+                } else {
+                    ToolResult.Failure(
+                        code = ToolErrorCode.NOT_SUPPORTED_ON_DEVICE,
+                        message = "That field has no action key. Tap the search or send button instead.",
+                    )
+                }
+
+            is AccessibilityController.ResolveResult.Stale ->
+                ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, target.reason)
+
+            is AccessibilityController.ResolveResult.NotFound ->
+                ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, target.reason)
+        }
+    }
+}
+
 class ScrollTool(private val controller: AccessibilityController) : Tool {
 
     override val spec = ToolSpec(

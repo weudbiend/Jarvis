@@ -15,6 +15,7 @@ import uz.jarvis.core.accessibility.tools.ClickElementTool
 import uz.jarvis.core.accessibility.tools.FindElementTool
 import uz.jarvis.core.accessibility.tools.GlobalActionTool
 import uz.jarvis.core.accessibility.tools.LongClickElementTool
+import uz.jarvis.core.accessibility.tools.PressEnterTool
 import uz.jarvis.core.accessibility.tools.ReadScreenTool
 import uz.jarvis.core.accessibility.tools.ScrollTool
 import uz.jarvis.core.accessibility.tools.SwipeTool
@@ -191,6 +192,7 @@ class AppContainer(private val context: Context) {
             ClickElementTool(accessibilityController),
             LongClickElementTool(accessibilityController),
             TypeTextTool(accessibilityController),
+            PressEnterTool(accessibilityController),
             ScrollTool(accessibilityController),
             SwipeTool(accessibilityController),
             GlobalActionTool.back(accessibilityController),

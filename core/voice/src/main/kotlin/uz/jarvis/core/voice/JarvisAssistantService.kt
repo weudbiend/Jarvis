@@ -56,7 +56,9 @@ class JarvisAssistantService : LifecycleService() {
             .setContentText(getString(R.string.jarvis_listening_text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(contentIntent())
             .addAction(
                 android.R.drawable.ic_media_pause,
@@ -92,13 +94,22 @@ class JarvisAssistantService : LifecycleService() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
+        // The quietest a foreground service is allowed to be. Android will not
+        // let an app hold the microphone without telling the user, and it should
+        // not — but "telling" does not have to mean a status-bar icon, a sound
+        // and a badge every time the service restarts. IMPORTANCE_MIN keeps the
+        // entry in the shade, where someone looking for it finds it, and out of
+        // the way of someone who is not.
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.jarvis_listening_channel),
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_MIN,
         ).apply {
             description = getString(R.string.jarvis_listening_text)
             setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
         }
         manager.createNotificationChannel(channel)
     }

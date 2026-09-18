@@ -27,4 +27,11 @@
     <string name="assistant_ambiguous_target">%1$s Qaysi birini nazarda tutdingiz?</string>
     <string name="assistant_network_unavailable">Hozir internet aloqasi yo\'q.</string>
     <string name="assistant_tool_failed">Bajara olmadim: %1$s</string>
+    <string-array name="assistant_wake_acknowledged">
+        <item>Ha, qanday yordam bera olaman?</item>
+        <item>Eshitaman.</item>
+        <item>Salom, nima qilay?</item>
+        <item>Shu yerdaman, ayting.</item>
+        <item>Ha, tinglayapman.</item>
+    </string-array>
 </resources>

@@ -201,6 +201,26 @@ class AccessibilityController(
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
     }
 
+    /**
+     * Presses the keyboard's action key on a text field — Search, Send, Go,
+     * whichever the field declares.
+     *
+     * Typing into a search box does nothing on its own in most apps; the results
+     * appear when the field is submitted. Without this the agent could type a
+     * contact's name and then had no way to act on it, so every request that
+     * needed a search stopped one step in.
+     *
+     * ACTION_IME_ENTER arrived in API 30. Below that, and on a field that
+     * refuses it, this reports false rather than faking a key event — the agent
+     * can then tap a visible search button instead, which is what it should do
+     * anyway when there is one.
+     */
+    fun pressEnter(node: AccessibilityNodeInfo): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        return node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    }
+
     /** Scrolls the nearest scrollable container. */
     fun scroll(direction: ScrollDirection): Boolean {
         val active = service ?: return false
