@@ -22,6 +22,15 @@ data class UiElement(
     val checked: Boolean? = null,
     val enabled: Boolean = true,
     val focused: Boolean = false,
+    /**
+     * Whether this is the chosen one of a set — the open tab, the picked filter.
+     *
+     * Without it a tab strip reads as four identical pieces of text and there is
+     * no way to tell which one is showing. An agent asked to switch to a tab it
+     * was already on tapped it twenty times in a row, because every screen it
+     * read back looked exactly like the one before.
+     */
+    val selected: Boolean = false,
     /** Only used when nothing semantic is available. */
     val bounds: Bounds? = null,
 ) {
@@ -91,6 +100,7 @@ data class UiSnapshot(
                     element.label?.let { append(" \"").append(it.take(maxTextLength)).append('"') }
                     element.resourceId?.let { append(" id=").append(it.substringAfterLast('/')) }
                     element.checked?.let { append(" checked=").append(it) }
+                    if (element.selected) append(" selected")
                     if (!element.enabled) append(" disabled")
                 }
             }

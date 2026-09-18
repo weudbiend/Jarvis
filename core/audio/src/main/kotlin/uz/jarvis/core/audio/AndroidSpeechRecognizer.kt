@@ -278,10 +278,17 @@ class AndroidSpeechRecognizer(
          * команду" is this, measured.
          *
          * MINIMUM is the one that buys the time: the recogniser may not stop
-         * recording before it, whatever the silence looks like.
+         * recording before it, whatever the silence looks like. It is also the
+         * one the phone demonstrably honours — with it at 3s every session in
+         * the log lasted 3.2s and ended having heard nothing, because JARVIS
+         * spends the first two seconds answering to its name and the user is
+         * still drawing breath when the microphone closes. Five seconds is the
+         * gap between the end of the greeting and a person who has decided what
+         * to say. The cost is that a short command waits for the rest of the
+         * five seconds before it is acted on.
          */
-        const val COMPLETE_SILENCE_MILLIS = 3_500
-        const val POSSIBLY_COMPLETE_SILENCE_MILLIS = 2_500
-        const val MINIMUM_SPEECH_MILLIS = 3_000
+        const val COMPLETE_SILENCE_MILLIS = 2_500
+        const val POSSIBLY_COMPLETE_SILENCE_MILLIS = 1_800
+        const val MINIMUM_SPEECH_MILLIS = 5_000
     }
 }

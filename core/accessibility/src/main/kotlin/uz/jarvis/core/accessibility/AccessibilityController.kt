@@ -63,12 +63,41 @@ class AccessibilityController(
         return UiSnapshot(
             packageName = packageName,
             appLabel = packageName?.let(appLabelResolver),
-            screenTitle = collected.firstOrNull { (element, _) ->
-                element.className?.contains("TextView") == true && !element.label.isNullOrBlank()
-            }?.first?.label,
+            screenTitle = titleOf(active, collected),
             elements = collected.map { it.first },
             capturedAtEpochMillis = clock.nowEpochMillis(),
         )
+    }
+
+    /**
+     * The name of the screen, or null when there is nothing trustworthy to call it.
+     *
+     * This used to be "the first text on the screen with words in it", and that
+     * is how a Telegram search screen showing the user's own chats came back
+     * titled "Глобальный поиск" — the heading of a section further down. The
+     * model read that as "the wrong tab is open", tapped the tab again, got the
+     * same title, and went round twenty times with the chat it wanted listed
+     * three lines above.
+     *
+     * A title is a heading, or it is at the top of the screen and not something
+     * you press. Anything else is a label in the page, and a wrong name is worse
+     * than none: the model believes it.
+     */
+    private fun titleOf(
+        active: AccessibilityService,
+        collected: List<Pair<UiElement, AccessibilityNodeInfo>>,
+    ): String? {
+        val heading = collected.firstOrNull { (_, node) ->
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && node.isHeading
+        }
+        if (heading != null) return heading.first.label
+
+        val topOfScreen = active.resources.displayMetrics.heightPixels * TITLE_BAND / 100
+        return collected.firstOrNull { (element, _) ->
+            val top = element.bounds?.top ?: return@firstOrNull false
+            top in 0..topOfScreen && !element.clickable && !element.editable &&
+                !element.label.isNullOrBlank()
+        }?.first?.label
     }
 
     /**
@@ -196,6 +225,7 @@ class AccessibilityController(
             checked = if (node.isCheckable) node.isChecked else null,
             enabled = node.isEnabled,
             focused = node.isFocused,
+            selected = node.isSelected,
             bounds = UiElement.Bounds(bounds.left, bounds.top, bounds.right, bounds.bottom),
         )
     }
@@ -470,6 +500,9 @@ class AccessibilityController(
 
         /** How long a list takes to finish moving before it is worth reading. */
         const val SCROLL_SETTLE_MILLIS = 450L
+
+        /** How far down the screen something can be and still be its title, in percent. */
+        const val TITLE_BAND = 15
 
         /** Long enough to register as a press and hold. */
         const val LONG_PRESS_MILLIS = 600L

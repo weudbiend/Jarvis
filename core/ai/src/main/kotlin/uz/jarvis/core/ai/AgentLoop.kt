@@ -83,6 +83,15 @@ class AgentLoop(
 
         val settings = settingsProvider()
         val executions = mutableListOf<ToolExecutionRecord>()
+
+        /*
+         * How many times each exact call has been made this turn.
+         *
+         * Kept here rather than derived from [executions] because the record
+         * holds arguments after redaction, and two different messages redact to
+         * the same thing — which would read as a repeat when it is the opposite.
+         */
+        val seen = mutableMapOf<String, Int>()
         var confirmedOutcome: ToolOutcomeMessage? = null
 
         if (pending != null) {
@@ -123,7 +132,7 @@ class AgentLoop(
                 ConfirmationAnswer.CONFIRMED -> {
                     trace.record(AgentTrace.Stage.CONFIRM, "confirmed ${pending.call.name}", clock.nowEpochMillis())
                     emit(AgentEvent.ToolStarted(pending.call.name))
-                    val record = runTool(pending.call, confirmed = true, executions)
+                    val record = runTool(pending.call, confirmed = true, executions, seen)
                     trace.recordTool(record, clock.nowEpochMillis())
                     emit(AgentEvent.ToolFinished(record))
 
@@ -377,7 +386,7 @@ class AgentLoop(
 
                     for (call in decision.calls) {
                         emit(AgentEvent.ToolStarted(call.name))
-                        val record = runTool(call, confirmed = false, executions)
+                        val record = runTool(call, confirmed = false, executions, seen)
                         trace.recordTool(record, clock.nowEpochMillis())
                         emit(AgentEvent.ToolFinished(record))
 
@@ -518,7 +527,56 @@ class AgentLoop(
         call: ToolCall,
         confirmed: Boolean,
         executions: MutableList<ToolExecutionRecord>,
-    ): ToolExecutionRecord = executor.execute(call, confirmed).also { executions += it }
+        seen: MutableMap<String, Int>,
+    ): ToolExecutionRecord {
+        repeatedCall(call, seen)?.let { refusal ->
+            executions += refusal
+            return refusal
+        }
+        return executor.execute(call, confirmed).also { executions += it }
+    }
+
+    /**
+     * Refuses a call that has already been made, unchanged, twice.
+     *
+     * This is not a safety rail, it is the difference between an assistant and
+     * a stuck one. A request to open a chat spent its entire budget tapping the
+     * same tab twenty times: the tap worked every time, the screen the model was
+     * reading did not say what it expected, so it tapped again — with the thing
+     * it was looking for listed on that very screen. Telling a model "you have
+     * done this twice, it changed nothing, do something else" is the one piece
+     * of information it cannot get from the screen, and it costs one comparison.
+     *
+     * Only identical calls count. Tapping two different rows, or typing two
+     * different words, is progress however similar it looks.
+     */
+    private fun repeatedCall(
+        call: ToolCall,
+        seen: MutableMap<String, Int>,
+    ): ToolExecutionRecord? {
+        val signature = "${call.name}(${call.arguments})"
+        val already = seen[signature] ?: 0
+        seen[signature] = already + 1
+        if (already < MAX_IDENTICAL_CALLS) return null
+
+        logger.warn(TAG, "Refusing a ${call.name} call repeated $already times")
+        return ToolExecutionRecord(
+            callId = call.id,
+            toolName = call.name,
+            redactedArguments = call.arguments.mapValues { (_, value) -> value.toString() },
+            result = ToolResult.Failure(
+                code = ToolErrorCode.VERIFICATION_FAILED,
+                message = "You have already called ${call.name} with exactly these arguments " +
+                    "$already times and nothing changed. It will not work the third time either. " +
+                    "Read the screen and act on what is actually on it — the thing you are " +
+                    "looking for is often already listed — or take a different route, or tell " +
+                    "the user plainly what is in the way.",
+                recoverable = true,
+            ),
+            durationMillis = 0,
+            startedAtEpochMillis = clock.nowEpochMillis(),
+        )
+    }
 
     /**
      * Local commands only finish the turn when they clearly succeeded; anything
@@ -558,6 +616,16 @@ class AgentLoop(
 
     companion object {
         private const val TAG = "AgentLoop"
+
+        /**
+         * How many times the same call, with the same arguments, is allowed.
+         *
+         * Two: once to try it, once in case the screen was mid-transition. A
+         * third is not persistence, it is a loop — a single request once spent
+         * its whole budget tapping one tab twenty times while what it was
+         * looking for sat on the screen it kept re-reading.
+         */
+        private const val MAX_IDENTICAL_CALLS = 2
 
         /**
          * How many plan-act-observe rounds one request gets.
