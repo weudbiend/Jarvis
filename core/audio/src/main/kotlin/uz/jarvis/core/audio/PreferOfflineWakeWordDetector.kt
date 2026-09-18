@@ -1,9 +1,7 @@
 package uz.jarvis.core.audio
 
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.launch
 import uz.jarvis.core.common.Clock
 import uz.jarvis.core.common.Logger
 import uz.jarvis.core.common.NoOpLogger
@@ -49,24 +47,31 @@ class PreferOfflineWakeWordDetector(
 
     override fun detections(): Flow<WakeWordDetection> = channelFlow {
         if (!offline.isAvailable) {
-            // The fallback listens throughout. Completing this block without
-            // cancelling it keeps the flow alive on it, which is what should
-            // happen when there is no model to switch to.
-            val listening = launch { fallback.detections().collect { send(it) } }
-
-            if (!worthTrying()) return@channelFlow
+            /*
+             * Nothing listens while the model is being fetched.
+             *
+             * The fallback used to listen through the download, and a phone
+             * fresh from an install chimed six times in twenty-five seconds
+             * before going quiet for good — which is exactly the noise this
+             * whole mechanism exists to remove, delivered at the one moment the
+             * user is watching for it. Half a minute of not hearing the wake
+             * word, once, is the better trade, and it is invisible: the
+             * notification says what is happening and the app still works.
+             */
             val model = offline.model()
-            logger.info(TAG, "Fetching ${model.name} so the wake word can go quiet")
-            modelStore.ensure(model)
+            if (worthTrying()) {
+                logger.info(TAG, "Fetching ${model.name} before listening, so it can be silent")
+                modelStore.ensure(model)
+            }
 
             if (!offline.isAvailable) {
+                // No model and no prospect of one. The noisy detector is not
+                // what anybody wants, but it is the one that works.
                 lastFailureAtEpochMillis = clock.nowEpochMillis()
-                logger.warn(TAG, "Wake word stays on the platform recogniser for now")
+                logger.warn(TAG, "No offline model; the wake word falls back to the platform recogniser")
+                fallback.detections().collect { send(it) }
                 return@channelFlow
             }
-            // Take the microphone back before opening it again here, or the two
-            // detectors fight over it.
-            listening.cancelAndJoin()
             modelStore.removeOthers(model)
         }
         offline.detections().collect { send(it) }

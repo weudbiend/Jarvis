@@ -54,11 +54,32 @@ fun AssistantScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (state.missingCriticalCapabilities.isNotEmpty()) {
+        // Two different sentences, because they have two different remedies.
+        // "Grant this" is wrong when the switch is already on and Android has
+        // simply stopped the service, which several phones do after an app
+        // update — and being told to grant what is already granted is how an
+        // evening goes into a settings screen that keeps saying yes.
+        if (state.stoppedCapabilities.isNotEmpty()) {
+            Text(
+                text = stringResource(
+                    R.string.assistant_stopped_capabilities,
+                    state.stoppedCapabilities.joinToString { it.displayName },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            TextButton(onClick = onOpenPermissions) {
+                Text(stringResource(R.string.assistant_open_permission_center))
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+
+        val absent = state.missingCriticalCapabilities - state.stoppedCapabilities.toSet()
+        if (absent.isNotEmpty()) {
             Text(
                 text = stringResource(
                     R.string.assistant_missing_capabilities,
-                    state.missingCriticalCapabilities.joinToString { it.displayName },
+                    absent.joinToString { it.displayName },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,

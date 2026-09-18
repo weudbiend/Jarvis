@@ -224,9 +224,25 @@ class VoiceSessionController(
      */
     fun startListening(chances: Int = 1) {
         if (listenJob?.isActive == true) return
+        val releasing = wakeWordJob
         pauseWakeWordListening()
 
         listenJob = scope.launch {
+            /*
+             * Wait for the wake word to let go of the microphone.
+             *
+             * It reads the microphone directly, and cancelling it only takes
+             * effect at the end of the frame it is in the middle of reading.
+             * Starting the platform recogniser inside that window hands it a
+             * microphone another part of this same app is still holding, and
+             * what comes back is silence — reported as "I didn't catch that",
+             * every time, which reads as speech recognition being broken.
+             *
+             * Joining a cancelled job is a few hundred milliseconds at most,
+             * and it is the difference between hearing the user and not.
+             */
+            runCatching { releasing?.join() }
+
             val settings = settingsProvider()
             // The user talking wins over JARVIS talking, unless they asked
             // otherwise (README §11).

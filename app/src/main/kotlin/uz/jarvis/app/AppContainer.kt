@@ -350,6 +350,12 @@ class AppContainer(private val context: Context) {
         deviceManufacturer = android.os.Build.MANUFACTURER,
         deviceModel = android.os.Build.MODEL,
         wakeWordStatus = {
+            // The configured word first. A phone came back with "астра" in that
+            // field, which made saying "Джарвис" do nothing and made passing
+            // noise wake the assistant — two symptoms of one setting, and the
+            // setting was nowhere in the report.
+            "word=\"${settingsState.value.voice.wakeWord}\" enabled=" +
+                "${settingsState.value.voice.wakeWordEnabled}\n" +
             when (val status = wakeWordModelStore.status.value) {
                 is WakeWordModelStore.Status.Ready ->
                     "silent, model ${status.model.name}"

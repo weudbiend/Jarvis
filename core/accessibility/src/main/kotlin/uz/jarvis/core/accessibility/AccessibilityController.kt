@@ -51,7 +51,7 @@ class AccessibilityController(
     // ---------------------------------------------------------------- reading
 
     override suspend fun snapshot(): UiSnapshot {
-        val active = service ?: return UiSnapshot.unavailable("Accessibility service is not running")
+        val active = service ?: return UiSnapshot.unavailable(SERVICE_NOT_RUNNING)
         val root = readableRoot(active)
             ?: return UiSnapshot.unavailable("No window is currently readable")
 
@@ -218,7 +218,7 @@ class AccessibilityController(
         }
         if (query.isNullOrBlank()) return ResolveResult.NotFound("No element or text was given")
 
-        val active = service ?: return ResolveResult.NotFound("Accessibility service is not running")
+        val active = service ?: return ResolveResult.NotFound(SERVICE_NOT_RUNNING)
         val root = readableRoot(active) ?: return ResolveResult.NotFound("No readable window")
 
         // 1. Exact resource id (the most stable handle Android offers).
@@ -451,6 +451,18 @@ class AccessibilityController(
 
     private companion object {
         const val TAG = "AccessibilityController"
+
+        /**
+         * What to say when the service is not there.
+         *
+         * "Not running" and "not granted" are different problems with different
+         * remedies, and the phone that sent this in had the switch on: Android
+         * had stopped the service after an app update, which several vendors do
+         * and none of them mention. The assistant used to report that as "the
+         * user has not given me access to the screen", which sends somebody to a
+         * settings page that already says what they want it to say.
+         */
+        const val SERVICE_NOT_RUNNING = "JARVIS cannot see or touch the screen: its accessibility service is not running. If the switch is already on in Android settings, Android has stopped the service — this happens after an app update on some phones — and the user must turn it off and on again in Settings, Accessibility, JARVIS. Say that; do not report it as a permission the user has not granted."
         const val MAX_ELEMENTS = 80
         const val MAX_DEPTH = 40
         const val MAX_ANCESTOR_HOPS = 5

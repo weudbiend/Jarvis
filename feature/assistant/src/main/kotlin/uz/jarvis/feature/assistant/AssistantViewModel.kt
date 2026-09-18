@@ -11,6 +11,7 @@ import uz.jarvis.core.voice.VoiceSessionController
 import uz.jarvis.core.voice.VoiceSessionState
 import uz.jarvis.domain.assistant.ConversationMessage
 import uz.jarvis.domain.permission.DeviceCapability
+import uz.jarvis.domain.permission.PermissionState
 import uz.jarvis.domain.permission.PermissionStatus
 import uz.jarvis.domain.repository.ConversationRepository
 
@@ -41,6 +42,13 @@ class AssistantViewModel(
             accessibilityReady = permissionStatuses
                 .firstOrNull { it.capability == DeviceCapability.ACCESSIBILITY }
                 ?.isGranted == true,
+            // A switch that is on with a service that is not running is not a
+            // permission the user has withheld, and telling them to grant it
+            // sends them to a settings page that already says yes. It needs
+            // turning off and on again, which is a different sentence.
+            stoppedCapabilities = permissionStatuses
+                .filter { it.state == PermissionState.ENABLED_BUT_NOT_RUNNING }
+                .map { it.capability },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -75,4 +83,6 @@ data class AssistantUiState(
     val messages: List<ConversationMessage> = emptyList(),
     val missingCriticalCapabilities: List<DeviceCapability> = emptyList(),
     val accessibilityReady: Boolean = false,
+    /** Switched on, but Android is not running them. */
+    val stoppedCapabilities: List<DeviceCapability> = emptyList(),
 )

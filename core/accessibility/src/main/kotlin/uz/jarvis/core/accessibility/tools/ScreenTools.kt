@@ -22,7 +22,7 @@ import uz.jarvis.domain.ui.UiElement
 
 private fun serviceUnavailable() = ToolResult.Failure(
     code = ToolErrorCode.SERVICE_UNAVAILABLE,
-    message = "The accessibility service is not running",
+    message = "JARVIS cannot see or touch the screen: its accessibility service is not running. If the switch is already on in Android settings, Android has stopped the service — this happens after an app update on some phones — and the user must turn it off and on again in Settings, Accessibility, JARVIS. Say that; do not report it as a permission the user has not granted.",
     recoverable = false,
     missingCapability = DeviceCapability.ACCESSIBILITY.name,
 )
