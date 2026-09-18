@@ -4,6 +4,47 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — silence when nobody is talking
+
+**Why:** "I hear it every second, and it infuriates me." Waiting for the wake
+word meant restarting the platform recogniser every couple of seconds, and on
+Android 12 every start plays the system tone.
+
+### Added
+
+- **`SpeechGate`** — the microphone is read directly, which makes no sound, and
+  the recogniser is started only once the level rises above the room. A quiet
+  room now costs nothing and makes no noise. The threshold is measured rather
+  than fixed, because a bedroom and a car have nothing in common, and it drifts
+  upwards slowly so a room that gets noisier does not hold the gate open.
+  This is the shape Google's assistant uses — a cheap always-on listener in
+  front of the expensive one — in the small.
+- **`scroll_to_text`** — scrolls a list until an item is visible and says which
+  element it is. Finding a chat in a list that does not fit on screen used to be
+  a scroll and a re-read per screenful, several round trips to the model for one
+  intention, and the step budget ran out before the list did.
+
+### Not done
+
+- A real keyword model, which would also catch the start of the word, needs a
+  trained model shipped in the APK — tens of megabytes. `WakeWordDetector` stays
+  an interface for it.
+- The Gemini-style panel is not built.
+
+### Known trade-off
+
+- The gate opens on any sound above the room, not on the wake word, so a
+  conversation nearby still starts one session — the recogniser decides whether
+  the name was in it. And because the session starts after speech has begun, the
+  first fraction of the word can be clipped; the fuzzy matching in
+  `WakeWordMatch` exists to absorb exactly that.
+
+### Tested
+
+- `go test ./...` green; 78 Kotlin tests across the pure-JVM modules. `SpeechGate`
+  is Android audio and is not covered by them — CI compiles it, and only a phone
+  can say whether the threshold is right.
+
 ## Unreleased — a text field that keeps up with the keyboard
 
 **Why:** deleting one character from the wake-word field took four or five

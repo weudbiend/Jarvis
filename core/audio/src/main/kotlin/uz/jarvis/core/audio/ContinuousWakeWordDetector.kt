@@ -38,6 +38,13 @@ import uz.jarvis.domain.audio.WakeWordDetector
  * [WakeWordDetection.command] carries the part after the name. Nothing has to
  * be said twice.
  *
+ * Nothing here starts the recogniser in a silent room either. [SpeechGate]
+ * reads the microphone directly — which makes no sound — and only lets a
+ * recognition session begin once the level rises above the room. The cost is
+ * that the first fraction of the wake word can be clipped, which the fuzzy
+ * matching in [WakeWordMatch] is there to absorb; the gain is a phone that is
+ * quiet when nobody is talking to it.
+ *
  * Nothing here touches the device's volume. An earlier version muted the system
  * and notification streams around each session to hide the chime the platform
  * plays when a recogniser starts. On a phone that restarts the recogniser every
@@ -60,6 +67,17 @@ class ContinuousWakeWordDetector(
     private val languageTagProvider: () -> String,
     private val logger: Logger = NoOpLogger,
     private val clock: Clock = Clock.SYSTEM,
+    /**
+     * Holds the recogniser back until somebody speaks.
+     *
+     * This is what stops the beeping: reading the microphone directly is
+     * silent, starting the platform recogniser is not, and in a quiet room the
+     * old loop did the second one every couple of seconds for nothing.
+     *
+     * Declared after [logger] because a default value may only refer to
+     * parameters already declared.
+     */
+    private val speechGate: SpeechGate = SpeechGate(context, logger),
 ) : WakeWordDetector {
 
     override val wakeWord: String get() = wakeWordProvider()
@@ -73,6 +91,15 @@ class ContinuousWakeWordDetector(
 
         var failures = 0
         while (currentCoroutineContext().isActive) {
+            // Nothing below happens in a silent room, which is the whole point:
+            // no session, no tone, no battery. A gate that cannot open the
+            // microphone returns false, and then the recogniser is started the
+            // old way rather than leaving the wake word deaf.
+            if (speechGate.isAvailable && !speechGate.awaitSpeech()) {
+                delay(BETWEEN_SESSIONS_MILLIS)
+                continue
+            }
+
             when (val outcome = listenOnce()) {
                 is Outcome.Heard -> {
                     failures = 0

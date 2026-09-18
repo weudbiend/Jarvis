@@ -296,6 +296,78 @@ class ScrollTool(private val controller: AccessibilityController) : Tool {
     }
 }
 
+/**
+ * Scrolls until something comes into view (master instruction §10).
+ *
+ * "Find the chat called pablo" is not one action. The name is somewhere in a
+ * list that does not fit on screen, and the agent could only scroll a screen at
+ * a time and re-read after each one — several round trips to the model for what
+ * is really one intention, and the step budget ran out before the list did.
+ * This does the looking on the device and reports whether the thing is there.
+ */
+class ScrollToTextTool(private val controller: AccessibilityController) : Tool {
+
+    override val spec = ToolSpec(
+        name = "scroll_to_text",
+        description = "Scroll the current list until an item with this text is visible. " +
+            "Use to find a chat, contact or row that is not on screen yet.",
+        parameters = listOf(
+            ToolParameter("text", ParameterType.STRING, "Visible text to look for"),
+            ToolParameter(
+                name = "direction",
+                type = ParameterType.STRING,
+                description = "Which way to scroll while looking",
+                required = false,
+                allowedValues = listOf("down", "up"),
+            ),
+        ),
+        requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    override suspend fun execute(arguments: ToolArguments): ToolResult {
+        if (!controller.isConnected) return serviceUnavailable()
+        val query = arguments.string("text")
+        val direction = when (arguments.stringOrNull("direction")) {
+            "up" -> AccessibilityController.ScrollDirection.UP
+            else -> AccessibilityController.ScrollDirection.DOWN
+        }
+
+        repeat(MAX_SCROLLS) { attempt ->
+            val found = controller.snapshot().findByText(query).firstOrNull()
+            if (found != null) {
+                return ToolResult.Success(
+                    summary = "\"$query\" is on screen",
+                    data = buildMap {
+                        put("found", "true")
+                        put("element_id", found.id)
+                        put("scrolled", attempt.toString())
+                    },
+                    // It is on screen now; nothing about the screen is in doubt.
+                    verified = true,
+                )
+            }
+            if (!controller.scroll(direction)) {
+                // The list will not move any further, so the answer is settled.
+                return notFound(query, attempt)
+            }
+        }
+        return notFound(query, MAX_SCROLLS)
+    }
+
+    /** Not finding something is a fact the agent can act on, not a failure. */
+    private fun notFound(query: String, scrolled: Int) = ToolResult.Success(
+        summary = "\"$query\" is not in this list",
+        data = mapOf("found" to "false", "scrolled" to scrolled.toString()),
+        verified = true,
+    )
+
+    private companion object {
+        /** Enough to cross a long chat list, few enough to end. */
+        const val MAX_SCROLLS = 12
+    }
+}
+
 class SwipeTool(private val controller: AccessibilityController) : Tool {
 
     override val spec = ToolSpec(
