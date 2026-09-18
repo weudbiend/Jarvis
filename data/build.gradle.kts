@@ -48,7 +48,9 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
 
-    implementation(libs.androidx.room.runtime)
+    // api, not implementation: JarvisDatabase extends RoomDatabase, so anything
+    // holding one needs Room's types to resolve its members.
+    api(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 

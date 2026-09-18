@@ -1,5 +1,6 @@
 package uz.jarvis.data.local
 
+import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -7,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
@@ -90,5 +92,13 @@ abstract class JarvisDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "jarvis.db"
+
+        /**
+         * Opens the database. Deliberately no destructive fallback: a schema
+         * change must ship a migration rather than quietly deleting what the
+         * user asked JARVIS to remember (master instruction §76).
+         */
+        fun create(context: Context): JarvisDatabase =
+            Room.databaseBuilder(context, JarvisDatabase::class.java, NAME).build()
     }
 }

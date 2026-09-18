@@ -1,7 +1,6 @@
 package uz.jarvis.app
 
 import android.content.Context
-import androidx.room.Room
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
@@ -98,12 +97,7 @@ class AppContainer(private val context: Context) {
 
     val tokenStore = SecureTokenStore(context, logger)
 
-    private val database: JarvisDatabase = Room
-        .databaseBuilder(context, JarvisDatabase::class.java, JarvisDatabase.NAME)
-        // No destructive fallback: a schema change must ship a migration rather
-        // than quietly deleting what the user asked JARVIS to remember
-        // (master instruction §76).
-        .build()
+    private val database: JarvisDatabase = JarvisDatabase.create(context)
 
     val settingsRepository = SettingsRepositoryImpl(context)
 
