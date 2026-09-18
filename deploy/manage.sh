@@ -66,11 +66,53 @@ logs)
 update)
 	echo "${BOLD}Backing up first...${RESET}"
 	bash "$0" backup
-	git -C "$INSTALL_DIR" fetch --quiet origin
+
+	# Everything below exists because this command used to print
+	# "✓ updated to <sha>" whether or not anything had moved. It rebuilt the
+	# same source, Docker served every layer from cache, and the operator was
+	# told the update had worked — while the app kept talking to a server
+	# running week-old code. An update command that cannot fail visibly is
+	# worse than no update command.
+	before="$(git -C "$INSTALL_DIR" rev-parse HEAD)"
 	branch="$(git -C "$INSTALL_DIR" rev-parse --abbrev-ref HEAD)"
+
+	if [[ "$branch" == "HEAD" ]]; then
+		printf '%s✗ %s is not on a branch (detached HEAD).%s\n' "$RED" "$INSTALL_DIR" "$RESET"
+		echo "  Put it back on one:  git -C $INSTALL_DIR checkout main"
+		exit 1
+	fi
+
+	# Not --quiet: when a fetch fails on credentials or the network, that
+	# message is the whole diagnosis.
+	if ! git -C "$INSTALL_DIR" fetch origin "$branch"; then
+		printf '%s✗ could not fetch from origin — see the error above%s\n' "$RED" "$RESET"
+		echo "  remote: $(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || echo unknown)"
+		exit 1
+	fi
+
+	remote="$(git -C "$INSTALL_DIR" rev-parse "origin/$branch")"
 	git -C "$INSTALL_DIR" reset --hard --quiet "origin/$branch"
+	after="$(git -C "$INSTALL_DIR" rev-parse HEAD)"
+
+	if [[ "$after" != "$remote" ]]; then
+		printf '%s✗ checkout did not land on origin/%s%s\n' "$RED" "$branch" "$RESET"
+		exit 1
+	fi
+
+	if [[ "$before" == "$after" ]]; then
+		printf '%salready at %s on %s — origin has nothing newer%s\n' \
+			"$BOLD" "$(git -C "$INSTALL_DIR" rev-parse --short HEAD)" "$branch" "$RESET"
+		echo "  remote: $(git -C "$INSTALL_DIR" remote get-url origin)"
+		echo "  If GitHub has newer commits than this, the clone is pointed"
+		echo "  somewhere else — check the remote and the branch above."
+	else
+		printf '%s%s..%s on %s%s\n' "$BOLD" \
+			"$(git -C "$INSTALL_DIR" rev-parse --short "$before")" \
+			"$(git -C "$INSTALL_DIR" rev-parse --short "$after")" "$branch" "$RESET"
+	fi
+
 	compose up -d --build
-	printf '%s✓ updated to %s%s\n' "$GREEN" "$(git -C "$INSTALL_DIR" rev-parse --short HEAD)" "$RESET"
+	printf '%s✓ running %s%s\n' "$GREEN" "$(git -C "$INSTALL_DIR" rev-parse --short HEAD)" "$RESET"
 	;;
 
 backup)

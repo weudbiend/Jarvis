@@ -29,9 +29,20 @@ fun DiagnosticsScreen(
     executions: List<ToolExecutionRecord>,
     traces: List<String>,
     onExport: () -> Unit,
+    /** Which build this is, e.g. "0.1.0-alpha.57-debug (build 57)". */
+    buildLabel: String,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
+        // First thing on the screen, because "is the new APK actually
+        // installed?" is the question that has to be answered before any of the
+        // rest of this means anything — and it used to be answerable only by
+        // exporting the report and reading it.
+        Text(
+            text = buildLabel,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+        )
         Text(
             text = stringResource(R.string.diagnostics_intro),
             style = MaterialTheme.typography.bodyMedium,

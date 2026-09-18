@@ -4,6 +4,46 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — an update you can verify
+
+**Why:** `jarvis-update` printed "✓ updated to 57eb347" and exited zero. That
+commit predates a week of work; `main` was at `3720b9f`. Docker then served every
+layer from cache, because the source genuinely had not changed, and the operator
+was told the update had worked while the server kept running old code — which is
+also why the 400 never went away. Separately, the phone could not be told which
+APK it was running.
+
+### Fixed
+
+- **`jarvis-update` could not fail visibly.** It fetched with `--quiet`, reset,
+  and printed the resulting commit whether or not anything had moved. It now
+  records the commit before and after, fetches loudly so a credential or network
+  error is the diagnosis rather than a silent no-op, refuses to run on a detached
+  HEAD, checks that the reset actually landed on `origin/<branch>`, and says
+  plainly when origin had nothing newer — naming the remote URL, because a clone
+  pointed somewhere unexpected is the remaining way this happens.
+- **Every APK claimed to be the same version.** `versionCode` was the constant 1
+  and `versionName` the constant `0.1.0-alpha`. Android compares `versionCode` to
+  decide whether an install is an upgrade, and App info showed the same string
+  forever, so "did the new APK install?" had no answer — and a build that was in
+  fact the old one cost a full round of debugging. Both now carry the CI run
+  number. A local build stays at 1 so it can never out-rank a published one.
+- **The build was only visible by exporting a report.** The Diagnostics screen
+  now opens with the version and build number.
+
+### Not done
+
+- Why that particular server's clone did not advance is still unknown from here.
+  The next run of `jarvis-update` answers it: either it moves, or it names the
+  remote it is actually pointed at.
+
+### Tested
+
+- `go test ./...` green; 77 Kotlin tests across the pure-JVM modules; `bash -n`
+  over the changed shell script.
+- The Android modules are not compiled here (this environment's network policy
+  blocks `dl.google.com`); CI builds them.
+
 ## Unreleased — the three things the rest of the project stands on
 
 **Why:** a report from daily use, in the user's own order of importance. The

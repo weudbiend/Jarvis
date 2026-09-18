@@ -34,6 +34,13 @@ val hasReleaseSigning = listOf(
     releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword,
 ).all { !it.isNullOrBlank() }
 
+/**
+ * The CI run number, which is what makes one build distinguishable from another.
+ * Zero-padded to 1 locally, because versionCode must be a positive integer and a
+ * developer build should never look newer than a published one.
+ */
+val buildNumber: Int = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0).coerceAtLeast(1)
+
 android {
     namespace = "uz.jarvis.app"
     compileSdk = 34
@@ -43,9 +50,20 @@ android {
         minSdk = 26
         targetSdk = 34
 
-        // README §41 — semantic versioning.
-        versionCode = 1
-        versionName = "0.1.0-alpha"
+        // README §41 — semantic versioning, with the build number in it.
+        //
+        // Both of these were constants, and that made every APK look identical
+        // to the phone and to the person holding it. Android compares
+        // versionCode to decide whether an install is an upgrade, so a fresh
+        // build carried the same 1 as the one already installed; and the
+        // version shown in App info never changed, so "did the new APK actually
+        // install?" had no answer. It cost a whole round of debugging a build
+        // that was, in fact, the old one.
+        //
+        // A local build stays at 1 on purpose. It is not a release, and it must
+        // not out-rank a CI build already on the phone.
+        versionCode = buildNumber
+        versionName = "0.1.0-alpha.$buildNumber"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

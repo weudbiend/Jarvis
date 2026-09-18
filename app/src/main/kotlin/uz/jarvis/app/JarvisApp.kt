@@ -240,6 +240,7 @@ fun JarvisApp(
                 DiagnosticsScreen(
                     executions = container.toolAuditLog.recent(),
                     traces = container.agentTraces.recent().map { it.render() },
+                    buildLabel = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_IDENTIFIER})",
                     onExport = {
                         onShareDiagnostics(
                             container.diagnosticsExporter.export(
