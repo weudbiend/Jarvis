@@ -39,6 +39,13 @@ is_ip_mode() { grep -q '^JARVIS_CADDYFILE=Caddyfile.ip' "$ENV_FILE"; }
 case "${1:-status}" in
 
 status)
+	# The commit first: "which version is actually running" was unanswerable
+	# from the server, and an update that quietly did nothing looked identical
+	# to one that worked.
+	printf '%scode %s (%s)%s\n\n' "$BOLD" \
+		"$(git -C "$INSTALL_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+		"$(git -C "$INSTALL_DIR" log -1 --format=%cd --date=short 2>/dev/null || echo '?')" \
+		"$RESET"
 	compose ps
 	printf '\n'
 	url="$(health_url)"
@@ -74,41 +81,47 @@ update)
 	# running week-old code. An update command that cannot fail visibly is
 	# worse than no update command.
 	before="$(git -C "$INSTALL_DIR" rev-parse HEAD)"
-	branch="$(git -C "$INSTALL_DIR" rev-parse --abbrev-ref HEAD)"
 
-	if [[ "$branch" == "HEAD" ]]; then
-		printf '%s✗ %s is not on a branch (detached HEAD).%s\n' "$RED" "$INSTALL_DIR" "$RESET"
-		echo "  Put it back on one:  git -C $INSTALL_DIR checkout main"
+	# The URL and branch come from the env file, not from the clone's own git
+	# config. A remote that has drifted — to a fork, to an old mirror, to a
+	# branch nobody pushes any more — is precisely the failure this command has
+	# to survive, and it cannot diagnose a setting by asking that same setting.
+	repo_url="$(sed -n 's/^JARVIS_REPO_URL=//p' "$ENV_FILE" | head -1)"
+	repo_branch="$(sed -n 's/^JARVIS_REPO_BRANCH=//p' "$ENV_FILE" | head -1)"
+	: "${repo_url:=$(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null)}"
+	: "${repo_branch:=main}"
+
+	if [[ -z "$repo_url" ]]; then
+		printf '%s✗ no repository to update from%s\n' "$RED" "$RESET"
+		echo "  Add JARVIS_REPO_URL= and JARVIS_REPO_BRANCH= to $ENV_FILE"
 		exit 1
 	fi
+
+	printf '%sfrom %s (%s)%s\n' "$BOLD" "$repo_url" "$repo_branch" "$RESET"
 
 	# Not --quiet: when a fetch fails on credentials or the network, that
 	# message is the whole diagnosis.
-	if ! git -C "$INSTALL_DIR" fetch origin "$branch"; then
-		printf '%s✗ could not fetch from origin — see the error above%s\n' "$RED" "$RESET"
-		echo "  remote: $(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || echo unknown)"
+	if ! git -C "$INSTALL_DIR" fetch "$repo_url" "$repo_branch"; then
+		printf '%s✗ could not fetch — see the error above%s\n' "$RED" "$RESET"
 		exit 1
 	fi
 
-	remote="$(git -C "$INSTALL_DIR" rev-parse "origin/$branch")"
-	git -C "$INSTALL_DIR" reset --hard --quiet "origin/$branch"
+	target="$(git -C "$INSTALL_DIR" rev-parse FETCH_HEAD)"
+	git -C "$INSTALL_DIR" reset --hard --quiet "$target"
 	after="$(git -C "$INSTALL_DIR" rev-parse HEAD)"
 
-	if [[ "$after" != "$remote" ]]; then
-		printf '%s✗ checkout did not land on origin/%s%s\n' "$RED" "$branch" "$RESET"
+	if [[ "$after" != "$target" ]]; then
+		printf '%s✗ checkout did not land on the fetched commit%s\n' "$RED" "$RESET"
 		exit 1
 	fi
 
 	if [[ "$before" == "$after" ]]; then
-		printf '%salready at %s on %s — origin has nothing newer%s\n' \
-			"$BOLD" "$(git -C "$INSTALL_DIR" rev-parse --short HEAD)" "$branch" "$RESET"
-		echo "  remote: $(git -C "$INSTALL_DIR" remote get-url origin)"
-		echo "  If GitHub has newer commits than this, the clone is pointed"
-		echo "  somewhere else — check the remote and the branch above."
+		printf '%salready at %s — that branch has nothing newer%s\n' \
+			"$BOLD" "$(git -C "$INSTALL_DIR" rev-parse --short HEAD)" "$RESET"
 	else
-		printf '%s%s..%s on %s%s\n' "$BOLD" \
+		printf '%s%s..%s%s\n' "$BOLD" \
 			"$(git -C "$INSTALL_DIR" rev-parse --short "$before")" \
-			"$(git -C "$INSTALL_DIR" rev-parse --short "$after")" "$branch" "$RESET"
+			"$(git -C "$INSTALL_DIR" rev-parse --short "$after")" "$RESET"
 	fi
 
 	compose up -d --build

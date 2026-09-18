@@ -4,6 +4,38 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — update from the repository, not from the clone's opinion of it
+
+**Why:** `jarvis-update` reported `✓ updated to 57eb347` twice in a row, half an
+hour apart, while `main` moved from `3720b9f` to `cb28253`. The fetch and the
+reset both exited zero. The only way both can be true is that `origin/<branch>`
+in that clone is not the branch the work is being pushed to.
+
+### Fixed
+
+- **The update path trusted the clone's own git config to tell it where to
+  update from.** A remote that has drifted — to a fork, an old mirror, a branch
+  nobody pushes to — is exactly the failure this command has to survive, and it
+  cannot diagnose a setting by asking that same setting. The URL and branch are
+  recorded in the env file at install time and `jarvis-update` fetches from them
+  directly, resetting to `FETCH_HEAD`. It also prints where it is fetching from
+  before it starts, so a wrong answer is visible rather than inferred.
+- **`jarvis-status` now opens with the commit the server is running**, because
+  "which version is this" had no answer from the server side at all.
+
+### Known
+
+- A server installed before this change still has the old `manage.sh`, and the
+  old `manage.sh` is what fails to deliver the new one. That one has to be
+  broken by hand, once: fetch and reset `/opt/jarvis` explicitly, then rebuild.
+  Every update after that repairs itself.
+
+### Tested
+
+- `bash -n` over both changed scripts. The behaviour on the affected server has
+  not been observed from here — the next run prints the remote it uses, which is
+  what settles it.
+
 ## Unreleased — an update you can verify
 
 **Why:** `jarvis-update` printed "✓ updated to 57eb347" and exited zero. That

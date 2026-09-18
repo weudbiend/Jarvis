@@ -441,6 +441,13 @@ JARVIS_SITE_ADDRESS=$JARVIS_SITE_ADDRESS
 JARVIS_CADDYFILE=$CADDYFILE
 JARVIS_ACME_EMAIL=$JARVIS_ACME_EMAIL
 
+# Where jarvis-update pulls from. Recorded here rather than read back out of
+# the clone's git config, because a clone whose remote has drifted is exactly
+# the case that leaves an install silently a week behind while every update
+# reports success.
+JARVIS_REPO_URL=$REPO_URL
+JARVIS_REPO_BRANCH=$REPO_BRANCH
+
 # proxy = behind an existing web server; standalone/ip = JARVIS owns 80/443.
 JARVIS_MODE=$JARVIS_MODE
 # Loopback-only port the reverse proxy forwards to.
