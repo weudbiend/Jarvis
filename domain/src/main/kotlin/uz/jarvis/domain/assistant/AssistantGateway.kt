@@ -44,6 +44,20 @@ data class AgentTurnRequest(
     val languageTag: String,
     val tier: ModelTier,
     val stepIndex: Int = 0,
+    /**
+     * Other readings of the same utterance, best first.
+     *
+     * Speech recognition ranks its guesses and the top one is often not what
+     * was said — a Russian command comes back as an English word that sounds
+     * like it. The model is far better placed than a threshold to decide which
+     * reading is a command, so it gets the whole list.
+     */
+    val transcriptAlternatives: List<String> = emptyList(),
+    /**
+     * The facts about right now that are not the screen and not the history:
+     * local time, whether the user spoke or typed, and whose window is in front.
+     */
+    val deviceContext: String? = null,
 )
 
 /** A tool result as the model sees it. */

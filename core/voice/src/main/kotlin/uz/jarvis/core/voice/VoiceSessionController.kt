@@ -188,7 +188,7 @@ class VoiceSessionController(
                             microphone = MicrophoneState.IDLE,
                             partialTranscript = "",
                         )
-                        submit(event.text, InputChannel.VOICE)
+                        submit(event.text, InputChannel.VOICE, event.alternatives)
                     }
 
                     is SpeechEvent.Error -> {
@@ -247,7 +247,11 @@ class VoiceSessionController(
         resumeWakeWordIfWanted()
     }
 
-    private fun submit(text: String, channel: InputChannel) {
+    private fun submit(
+        text: String,
+        channel: InputChannel,
+        alternatives: List<String> = emptyList(),
+    ) {
         if (text.isBlank()) return
 
         // "Stop" is an interruption, not a request: it never reaches the model
@@ -266,6 +270,7 @@ class VoiceSessionController(
                 text = text,
                 channel = channel,
                 conversationId = _state.value.conversationId,
+                alternatives = alternatives,
             )
             _state.value = _state.value.copy(
                 phase = VoicePhase.THINKING,

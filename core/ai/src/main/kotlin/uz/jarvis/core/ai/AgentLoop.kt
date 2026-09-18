@@ -57,6 +57,8 @@ class AgentLoop(
     private val contextBuilder: AgentContextBuilder,
     private val connectivity: Connectivity,
     private val settingsProvider: suspend () -> AssistantSettings,
+    /** Answers "did that actually happen?" by looking at the screen (§12, §54). */
+    private val screenVerifier: ScreenVerifier = ScreenVerifier(uiObserver),
     private val traceRecorder: AgentTraceRecorder = AgentTraceRecorder(),
     private val logger: Logger = NoOpLogger,
     private val clock: Clock = Clock.SYSTEM,
@@ -141,14 +143,23 @@ class AgentLoop(
 
                         is ToolResult.Success -> {
                             // The action ran; the model still gets the result so it
-                            // can report what happened in the user's own words.
+                            // can report what happened in the user's own words. A
+                            // confirmed action is verified the same way as any
+                            // other — the user's "yes" says it was wanted, not that
+                            // it worked.
+                            val spec = registry[pending.call.name]?.spec
+                            val verdict = if (spec?.verification == VerificationPolicy.OBSERVE_SCREEN) {
+                                screenVerifier.verify(result.data["package"])
+                            } else {
+                                null
+                            }
                             confirmedOutcome = ToolOutcomeMessage(
                                 callId = pending.call.id,
                                 toolName = pending.call.name,
                                 ok = true,
                                 summary = result.summary,
-                                data = result.data,
-                                verified = result.verified,
+                                data = verdict?.let { result.data + ("screen" to it.evidence) } ?: result.data,
+                                verified = verdict?.verified ?: result.verified,
                             )
                         }
 
@@ -217,7 +228,24 @@ class AgentLoop(
         // After a confirmation the model is reacting to the tool result, not to
         // the word "yes".
         var userMessage: String? = if (confirmedOutcome == null) request.text else null
-        var screenContext: String? = null
+        // The screen is context for the first decision, not just for judging the
+        // last one. "Нажми отправить" cannot be planned without it, and asking
+        // for it after the fact meant every such request cost a round trip to
+        // discover what was already on the display.
+        //
+        // Before anything has been acted on, how much of it leaves the device is
+        // the user's call (§55): the privacy setting either sends the whole
+        // screen or just the name of the app in front, which is enough to stop
+        // JARVIS reporting on its own window as though it were Telegram's.
+        var screenContext: String? = contextBuilder.screenContext(
+            uiObserver = uiObserver,
+            detail = if (settings.privacy.minimiseDataSentToCloud) {
+                ScreenDetail.HEADER_ONLY
+            } else {
+                ScreenDetail.FULL
+            },
+        )
+        val deviceContext = contextBuilder.deviceContext(settings, request.channel)
         var consecutiveFailures = 0
 
         for (step in 0 until maxSteps) {
@@ -252,8 +280,14 @@ class AgentLoop(
                     handledLocally = false,
                     involvesScreenshot = toolResults.any { it.toolName == "take_screenshot" },
                     stepIndex = step,
+                    transcriptAmbiguous = request.alternatives.isNotEmpty(),
                 ),
                 stepIndex = step,
+                // Only on the first step: after that the model is reacting to
+                // tool results, and re-sending what the microphone heard would
+                // invite it to re-interpret a request it already acted on.
+                transcriptAlternatives = if (step == 0) request.alternatives else emptyList(),
+                deviceContext = deviceContext,
             )
 
             // The pieces are produced on the network thread, so they travel
@@ -396,17 +430,23 @@ class AgentLoop(
                             is ToolResult.Success -> {
                                 consecutiveFailures = 0
                                 val spec = registry[call.name]?.spec
+                                var data = result.data
                                 val verified = if (spec?.verification == VerificationPolicy.OBSERVE_SCREEN) {
                                     needsScreenRefresh = true
-                                    // Let the UI settle, then let the model judge the new state (§12).
-                                    uiObserver.awaitScreenChange(SCREEN_SETTLE_MILLIS)
-                                    val observed = uiObserver.isConnected && result.verified
+                                    // Look at the screen and report what is on it
+                                    // (§12). The evidence travels with the result:
+                                    // "Telegram is in the foreground" is something
+                                    // the model can tell the user, and a bare
+                                    // verified=false is something it can only hedge
+                                    // about.
+                                    val verdict = screenVerifier.verify(result.data["package"])
+                                    data = data + ("screen" to verdict.evidence)
                                     trace.record(
                                         stage = AgentTrace.Stage.VERIFY,
-                                        detail = "${call.name} verified=$observed",
+                                        detail = "${call.name} verified=${verdict.verified}: ${verdict.evidence}",
                                         nowEpochMillis = clock.nowEpochMillis(),
                                     )
-                                    observed
+                                    verdict.verified
                                 } else {
                                     result.verified
                                 }
@@ -415,7 +455,7 @@ class AgentLoop(
                                     toolName = call.name,
                                     ok = true,
                                     summary = result.summary,
-                                    data = result.data,
+                                    data = data,
                                     verified = verified,
                                 )
                             }
@@ -510,7 +550,6 @@ class AgentLoop(
         /** One request may occupy the device for this long at most (§28). */
         const val DEFAULT_BUDGET_MILLIS = 90_000L
         private const val MAX_CONSECUTIVE_FAILURES = 3
-        private const val SCREEN_SETTLE_MILLIS = 1_200L
     }
 }
 

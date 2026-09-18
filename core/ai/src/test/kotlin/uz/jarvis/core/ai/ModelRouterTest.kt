@@ -20,9 +20,17 @@ class ModelRouterTest {
     }
 
     @Test
-    fun `a short command uses the cheap model`() {
-        val tier = router.route("open telegram", handledLocally = false, involvesScreenshot = false, stepIndex = 0)
-        assertEquals(ModelTier.FAST, tier)
+    fun `a short command gets the model that can understand it`() {
+        // This is the case the old length rule got wrong: two words, and the
+        // whole turn depends on reading them correctly.
+        val tier = router.route("открой телеграм", handledLocally = false, involvesScreenshot = false, stepIndex = 0)
+        assertEquals(ModelTier.REASONING, tier)
+    }
+
+    @Test
+    fun `a bare app name is a command, not small talk`() {
+        val tier = router.route("телеграм", handledLocally = false, involvesScreenshot = false, stepIndex = 0)
+        assertEquals(ModelTier.REASONING, tier)
     }
 
     @Test
@@ -32,6 +40,27 @@ class ModelRouterTest {
             handledLocally = false,
             involvesScreenshot = false,
             stepIndex = 0,
+        )
+        assertEquals(ModelTier.REASONING, tier)
+    }
+
+    @Test
+    fun `greetings use the cheap model`() {
+        for (greeting in listOf("привет", "Привет!", "hello", "salom", "джарвис, привет")) {
+            assertEquals(greeting, ModelTier.FAST, router.route(greeting, false, false, 0))
+        }
+    }
+
+    @Test
+    fun `a misheard utterance is worth the better model`() {
+        // The recogniser offering several readings means someone has to choose
+        // between them, and that choice decides what the whole turn does.
+        val tier = router.route(
+            userMessage = "accreditation",
+            handledLocally = false,
+            involvesScreenshot = false,
+            stepIndex = 0,
+            transcriptAmbiguous = true,
         )
         assertEquals(ModelTier.REASONING, tier)
     }

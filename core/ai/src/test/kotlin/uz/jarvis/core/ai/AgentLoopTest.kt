@@ -22,10 +22,12 @@ import uz.jarvis.domain.assistant.AssistantMessage
 import uz.jarvis.domain.assistant.AssistantRequest
 import uz.jarvis.domain.assistant.InputChannel
 import uz.jarvis.domain.assistant.LocalMessageId
+import uz.jarvis.domain.assistant.ModelTier
 import uz.jarvis.domain.assistant.PendingConfirmation
 import uz.jarvis.domain.permission.DeviceCapability
 import uz.jarvis.domain.settings.AssistantSettings
 import uz.jarvis.domain.settings.ConfirmationLevel
+import uz.jarvis.domain.settings.PrivacySettings
 import uz.jarvis.domain.tool.ParameterType
 import uz.jarvis.domain.tool.Tool
 import uz.jarvis.domain.tool.ToolArguments
@@ -35,6 +37,7 @@ import uz.jarvis.domain.tool.ToolResult
 import uz.jarvis.domain.tool.ToolSensitivity
 import uz.jarvis.domain.tool.ToolSpec
 import uz.jarvis.domain.tool.VerificationPolicy
+import uz.jarvis.domain.ui.UiElement
 import uz.jarvis.domain.ui.UiObserver
 import uz.jarvis.domain.ui.UiSnapshot
 
@@ -76,6 +79,23 @@ class AgentLoopTest {
         override suspend fun awaitScreenChange(timeoutMillis: Long) = false
     }
 
+    /** A screen the agent can actually read, showing [foreground]. */
+    private class VisibleUi(
+        private val foreground: String,
+        private val label: String,
+    ) : UiObserver {
+        override val isConnected = true
+        override suspend fun snapshot() = UiSnapshot(
+            packageName = foreground,
+            appLabel = label,
+            screenTitle = "Chats",
+            elements = listOf(UiElement(id = "e1", text = "Aziz", clickable = true)),
+            capturedAtEpochMillis = 1L,
+        )
+
+        override suspend fun awaitScreenChange(timeoutMillis: Long) = true
+    }
+
     private val openAppSpec = ToolSpec(
         name = "open_app",
         description = "Open an application",
@@ -100,6 +120,8 @@ class AgentLoopTest {
         online: Boolean = true,
         granted: Set<DeviceCapability> = setOf(DeviceCapability.SMS),
         gateway: ScriptedGateway = ScriptedGateway(decisions),
+        ui: UiObserver = DisconnectedUi,
+        settings: AssistantSettings = AssistantSettings(),
     ): Pair<AgentLoop, ScriptedGateway> {
         val registry = ToolRegistry(tools)
         val executor = ToolExecutor(
@@ -112,14 +134,16 @@ class AgentLoopTest {
             executor = executor,
             registry = registry,
             capabilityGate = { granted },
-            uiObserver = DisconnectedUi,
+            uiObserver = ui,
             modelRouter = ModelRouter(),
             contextBuilder = AgentContextBuilder(
                 memoryProvider = { emptyList() },
                 shortTermProvider = { null },
+                selfPackage = SELF_PACKAGE,
             ),
             connectivity = { online },
-            settingsProvider = { AssistantSettings() },
+            settingsProvider = { settings },
+            screenVerifier = ScreenVerifier(ui, selfPackage = SELF_PACKAGE),
         )
         return loop to gateway
     }
@@ -178,8 +202,13 @@ class AgentLoopTest {
         assertEquals(LocalMessageId.BACKEND_UNREACHABLE, (reply as AssistantMessage.Local).id)
     }
 
-    private fun request(text: String) =
-        AssistantRequest(text = text, channel = InputChannel.VOICE, conversationId = "c1")
+    private fun request(text: String, alternatives: List<String> = emptyList()) =
+        AssistantRequest(
+            text = text,
+            channel = InputChannel.VOICE,
+            conversationId = "c1",
+            alternatives = alternatives,
+        )
 
     private suspend fun outcomeOf(events: List<AgentEvent>) =
         (events.last() as AgentEvent.Finished).outcome
@@ -236,6 +265,114 @@ class AgentLoopTest {
         assertEquals(1, tool.calls.size)
         // The second turn carries the tool result back to the model.
         assertEquals(1, gateway.requests[1].toolResults.size)
+    }
+
+    @Test
+    fun `an action the screen confirms is reported as verified, with the evidence`() = runTest {
+        val tool = FakeTool(
+            openAppSpec,
+            // Exactly what OpenAppTool returns: it cannot confirm its own
+            // effect, which is the whole reason the screen is consulted.
+            ToolResult.Success(
+                summary = "Opened Telegram",
+                data = mapOf("package" to "org.telegram.messenger", "app" to "Telegram"),
+                verified = false,
+            ),
+        )
+        val (loop, gateway) = loop(
+            tools = listOf(tool),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    listOf(ToolCall("1", "open_app", buildJsonObject { put("app_name", "Telegram") })),
+                ),
+                AgentDecision.Respond("Телеграм открыт."),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        loop.handle(request("открой телеграм")).toList()
+
+        val outcome = gateway.requests[1].toolResults.single()
+        assertTrue(outcome.verified)
+        // The model needs something it can say out loud, not just a boolean.
+        assertEquals("Telegram is in the foreground", outcome.data["screen"])
+    }
+
+    @Test
+    fun `the model sees the screen before it decides, not only afterwards`() = runTest {
+        val (loop, gateway) = loop(
+            tools = emptyList(),
+            decisions = mutableListOf(AgentDecision.Respond("Нажал.")),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+            settings = sharingTheWholeScreen,
+        )
+
+        loop.handle(request("нажми на Азиза")).toList()
+
+        val screen = requireNotNull(gateway.requests.first().screenContext)
+        assertTrue(screen, screen.contains("Telegram"))
+        assertTrue(screen, screen.contains("Aziz"))
+    }
+
+    @Test
+    fun `minimising cloud data sends which app is open, not what is written in it`() = runTest {
+        // The default. The switch existed in the privacy screen and changed
+        // nothing; naming the foreground app is what the model needs to stop
+        // mistaking JARVIS's own window for a failed launch, and the messages on
+        // the screen are not part of that.
+        val (loop, gateway) = loop(
+            tools = emptyList(),
+            decisions = mutableListOf(AgentDecision.Respond("Нажал.")),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        loop.handle(request("нажми на Азиза")).toList()
+
+        val screen = requireNotNull(gateway.requests.first().screenContext)
+        assertTrue(screen, screen.contains("Telegram"))
+        assertFalse(screen, screen.contains("Aziz"))
+    }
+
+    @Test
+    fun `our own window is labelled as ours rather than read as a failed action`() = runTest {
+        val (loop, gateway) = loop(
+            tools = emptyList(),
+            decisions = mutableListOf(AgentDecision.Respond("Привет!")),
+            ui = VisibleUi(SELF_PACKAGE, "JARVIS"),
+        )
+
+        loop.handle(request("привет")).toList()
+
+        val screen = requireNotNull(gateway.requests.first().screenContext)
+        assertTrue(screen, screen.contains("JARVIS's own window"))
+    }
+
+    @Test
+    fun `what else the recogniser heard reaches the model`() = runTest {
+        val (loop, gateway) = loop(
+            tools = emptyList(),
+            decisions = mutableListOf(AgentDecision.Respond("Открываю Telegram.")),
+        )
+
+        loop.handle(request("accreditation", alternatives = listOf("открой телеграм"))).toList()
+
+        val turn = gateway.requests.single()
+        assertEquals(listOf("открой телеграм"), turn.transcriptAlternatives)
+        // Choosing between readings is judgement, so it is not the cheap model's.
+        assertEquals(ModelTier.REASONING, turn.tier)
+    }
+
+    @Test
+    fun `the model is told when the user spoke rather than typed`() = runTest {
+        val (loop, gateway) = loop(
+            tools = emptyList(),
+            decisions = mutableListOf(AgentDecision.Respond("Привет!")),
+        )
+
+        loop.handle(request("привет")).toList()
+
+        val device = requireNotNull(gateway.requests.single().deviceContext)
+        assertTrue(device, device.contains("spoken"))
     }
 
     @Test
@@ -339,5 +476,13 @@ class AgentLoopTest {
         val outcome = outcomeOf(loop.handle(request("keep looking")).toList())
 
         assertEquals(AgentStopReason.STEP_LIMIT_REACHED, outcome.stopReason)
+    }
+
+    private val sharingTheWholeScreen = AssistantSettings(
+        privacy = PrivacySettings(minimiseDataSentToCloud = false),
+    )
+
+    private companion object {
+        const val SELF_PACKAGE = "uz.jarvis.app"
     }
 }

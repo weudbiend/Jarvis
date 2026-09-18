@@ -89,6 +89,7 @@ class BackendAssistantGateway(
         AssistantMessageRequest(
             conversationId = request.conversationId,
             message = request.userMessage,
+            transcriptAlternatives = request.transcriptAlternatives,
             toolResults = request.toolResults.map { outcome ->
                 ToolResultDto(
                     callId = outcome.callId,
@@ -103,6 +104,7 @@ class BackendAssistantGateway(
             screenContext = request.screenContext,
             memoryContext = request.memoryContext,
             conversationContext = request.conversationContext,
+            deviceContext = request.deviceContext,
             language = request.languageTag,
             tier = request.tier.name.lowercase(),
             step = request.stepIndex,

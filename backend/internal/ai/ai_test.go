@@ -60,7 +60,15 @@ func TestDecodeTools(t *testing.T) {
 
 func TestSystemPromptStatesTheNonNegotiables(t *testing.T) {
 	prompt := SystemPrompt("uz-UZ")
-	for _, requirement := range []string{"only through the tools", "verified=false", "uz-UZ"} {
+	// Each of these is a rule the product depends on and a past bug: acting
+	// outside the tools, claiming an unverified effect, answering in the wrong
+	// language, and taking a misheard word at face value.
+	for _, requirement := range []string{
+		"only through the tools",
+		"NOT verified",
+		"speech recogniser",
+		"uz-UZ",
+	} {
 		if !strings.Contains(prompt, requirement) {
 			t.Errorf("system prompt is missing %q", requirement)
 		}

@@ -1,9 +1,14 @@
 package uz.jarvis.core.ai
 
+import uz.jarvis.core.common.Clock
+import uz.jarvis.domain.assistant.InputChannel
 import uz.jarvis.domain.memory.MemoryEntry
 import uz.jarvis.domain.memory.ShortTermContext
 import uz.jarvis.domain.settings.AssistantSettings
 import uz.jarvis.domain.ui.UiObserver
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Builds the compact context the model receives.
@@ -11,10 +16,20 @@ import uz.jarvis.domain.ui.UiObserver
  * README §17, §28 and §55 all point the same way: send the minimum that makes
  * the next decision possible — not the whole screen, not the whole history, and
  * not memory the user never approved.
+ *
+ * "Minimum" is not "nothing", and that distinction is the point of this class.
+ * A model asked to interpret "открой телеграм" with no idea what time it is,
+ * whether the words were spoken or typed, or what is on the screen has to guess
+ * at all three, and it guesses badly in exactly the situations where being
+ * wrong is most visible.
  */
 class AgentContextBuilder(
     private val memoryProvider: suspend () -> List<MemoryEntry>,
     private val shortTermProvider: suspend (String) -> ShortTermContext?,
+    /** JARVIS's own package, so its window can be named as its own (README §17). */
+    private val selfPackage: String? = null,
+    private val clock: Clock = Clock.SYSTEM,
+    private val zone: ZoneId = ZoneId.systemDefault(),
     private val maxMemoryEntries: Int = 12,
     private val maxScreenElements: Int = 40,
 ) {
@@ -39,10 +54,79 @@ class AgentContextBuilder(
     suspend fun conversationContext(conversationId: String): String? =
         shortTermProvider(conversationId)?.toPromptText()?.takeIf { it.isNotBlank() }
 
-    suspend fun screenContext(uiObserver: UiObserver): String? {
+    /**
+     * The facts about this moment that are neither the screen nor the history.
+     *
+     * The input channel matters more than it looks: a spoken request has been
+     * through a recogniser and may be a misheard word, while a typed one is
+     * exactly what the user meant. A model that knows which it is stops treating
+     * a typo as a command and stops treating a real command as a typo.
+     */
+    fun deviceContext(settings: AssistantSettings, channel: InputChannel): String = buildString {
+        val now = Instant.ofEpochMilli(clock.nowEpochMillis()).atZone(zone)
+        append("local time: ").append(TIME_FORMAT.format(now))
+        append(" (").append(zone.id).append(")\n")
+        append("assistant language: ").append(settings.language.tag).append('\n')
+        append("input: ")
+        append(
+            when (channel) {
+                InputChannel.VOICE -> "spoken, transcribed by the device's speech recogniser"
+                InputChannel.TEXT -> "typed by the user"
+            },
+        )
+    }
+
+    /**
+     * The current screen, or null when there is nothing readable to send.
+     *
+     * When our own window is in front the snapshot says so in words. Otherwise
+     * the model reads a screen full of JARVIS's own buttons, concludes the app
+     * it was asked to open is not there, and reports a failure to a user who is
+     * simply looking at the assistant while typing the next request.
+     *
+     * @param detail how much of the screen leaves the device. See [ScreenDetail].
+     */
+    suspend fun screenContext(
+        uiObserver: UiObserver,
+        detail: ScreenDetail = ScreenDetail.FULL,
+    ): String? {
         if (!uiObserver.isConnected) return null
         val snapshot = uiObserver.snapshot()
         if (snapshot.empty) return null
-        return snapshot.toPromptText(maxElements = maxScreenElements)
+        val text = snapshot.toPromptText(
+            maxElements = when (detail) {
+                ScreenDetail.FULL -> maxScreenElements
+                ScreenDetail.HEADER_ONLY -> 0
+            },
+        )
+        val isSelf = selfPackage != null && snapshot.packageName == selfPackage
+        return if (isSelf) {
+            "(this is JARVIS's own window — the user is talking to you, " +
+                "which says nothing about whether an earlier action worked)\n$text"
+        } else {
+            text
+        }
     }
+
+    private companion object {
+        val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm")
+    }
+}
+
+/**
+ * How much of the screen is worth sending, which is what
+ * [uz.jarvis.domain.settings.PrivacySettings.minimiseDataSentToCloud] decides.
+ *
+ * That setting had a switch in the privacy screen and no effect anywhere in the
+ * app; this is where it becomes true. Its own wording is the rule — send what a
+ * tool needs, not whole screens — so with it on, a turn that has not acted yet
+ * sends only which app is in front, and the contents of the screen travel only
+ * once something is being done to them.
+ */
+enum class ScreenDetail {
+    /** Which app and which screen, and nothing that is written on it. */
+    HEADER_ONLY,
+
+    /** The elements too, so the model can name the thing to tap. */
+    FULL,
 }

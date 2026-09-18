@@ -36,11 +36,14 @@ data class UserDto(
 data class AssistantMessageRequest(
     @SerialName("conversation_id") val conversationId: String,
     val message: String? = null,
+    /** Other readings of the same utterance, best first. Empty for typed input. */
+    @SerialName("transcript_alternatives") val transcriptAlternatives: List<String> = emptyList(),
     @SerialName("tool_results") val toolResults: List<ToolResultDto> = emptyList(),
     val tools: JsonArray,
     @SerialName("screen_context") val screenContext: String? = null,
     @SerialName("memory_context") val memoryContext: String? = null,
     @SerialName("conversation_context") val conversationContext: String? = null,
+    @SerialName("device_context") val deviceContext: String? = null,
     val language: String,
     val tier: String,
     val step: Int = 0,

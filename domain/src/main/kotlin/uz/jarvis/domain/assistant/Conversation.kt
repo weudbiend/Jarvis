@@ -24,4 +24,15 @@ data class AssistantRequest(
     val text: String,
     val channel: InputChannel,
     val conversationId: String,
+    /**
+     * The other things the recogniser thought it heard, best first, excluding
+     * [text] itself.
+     *
+     * Speech recognition returns a ranked list and the top entry is often not
+     * the right one — a Russian command comes back as an English word that
+     * sounds like it. Throwing the rest away leaves the model guessing at a
+     * transcript nobody said; keeping them lets it pick the reading that makes
+     * sense as a command. Empty for typed input, which has no alternatives.
+     */
+    val alternatives: List<String> = emptyList(),
 )

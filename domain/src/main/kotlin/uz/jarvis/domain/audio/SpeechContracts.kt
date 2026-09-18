@@ -20,7 +20,18 @@ interface SpeechRecognizer {
 sealed interface SpeechEvent {
     data object ReadyForSpeech : SpeechEvent
     data class PartialTranscript(val text: String) : SpeechEvent
-    data class FinalTranscript(val text: String) : SpeechEvent
+    /**
+     * What the recogniser settled on, plus the readings it ranked below it.
+     *
+     * [alternatives] is what keeps a misheard command recoverable: the
+     * recogniser routinely puts an English word on top of a Russian one that
+     * sounds the same, and the reading that makes sense as a command is often
+     * second or third in the list. Reporting only [text] throws that away.
+     */
+    data class FinalTranscript(
+        val text: String,
+        val alternatives: List<String> = emptyList(),
+    ) : SpeechEvent
     data class RmsChanged(val rms: Float) : SpeechEvent
     data class Error(val reason: SpeechError, val message: String) : SpeechEvent
 }

@@ -23,7 +23,18 @@ import uz.jarvis.domain.audio.SpeechRecognizer
  */
 class AndroidSpeechRecognizer(
     private val context: Context,
-    private val preferOffline: Boolean = true,
+    /**
+     * Whether to ask the platform to recognise without the network.
+     *
+     * Off by default, and that is a deliberate reversal. The on-device models
+     * are noticeably weaker than the online ones, and their failure mode is the
+     * expensive one: instead of refusing, they return a confident word from the
+     * wrong language — a Russian command comes back as "accreditation". That
+     * reaches the assistant as a real request and gets answered as one. Privacy
+     * is a setting the user can turn on (README §34); silently trading accuracy
+     * for it is not.
+     */
+    private val preferOffline: Boolean = false,
 ) : SpeechRecognizer {
 
     override val isAvailable: Boolean
@@ -58,14 +69,24 @@ class AndroidSpeechRecognizer(
             }
 
             override fun onResults(results: Bundle?) {
-                val text = results
+                // The recogniser returns its guesses ranked, and the top one is
+                // not reliably the right one. Everything below it is reported
+                // too, so the model can choose the reading that is actually a
+                // command instead of being handed one word and no way back.
+                val heard = results
                     ?.getStringArrayList(PlatformRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
+                    ?.filter { it.isNotBlank() }
+                    ?.distinct()
                     .orEmpty()
-                if (text.isBlank()) {
+                if (heard.isEmpty()) {
                     trySend(SpeechEvent.Error(SpeechError.NO_MATCH, "I didn't catch that"))
                 } else {
-                    trySend(SpeechEvent.FinalTranscript(text))
+                    trySend(
+                        SpeechEvent.FinalTranscript(
+                            text = heard.first(),
+                            alternatives = heard.drop(1).take(MAX_ALTERNATIVES),
+                        ),
+                    )
                 }
                 close()
             }
@@ -95,10 +116,28 @@ class AndroidSpeechRecognizer(
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            // Naming the language twice is not redundant. EXTRA_LANGUAGE is a
+            // hint some recognisers ignore in favour of the system locale,
+            // which is how a Russian sentence ends up transcribed as English
+            // words. The preference below is the one that is honoured.
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MAX_RESULTS)
+            // People pause mid-sentence while deciding what to ask for. The
+            // defaults cut them off after roughly a second, which arrives as a
+            // truncated command — half a request the model then has to guess at.
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                COMPLETE_SILENCE_MILLIS,
+            )
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                POSSIBLY_COMPLETE_SILENCE_MILLIS,
+            )
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, MINIMUM_SPEECH_MILLIS)
             if (preferOffline && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                // Keep audio on the device when the model is installed (README §34).
+                // Keep audio on the device when the user asked for that (README §34).
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
         }
@@ -123,5 +162,17 @@ class AndroidSpeechRecognizer(
         PlatformRecognizer.ERROR_NETWORK, PlatformRecognizer.ERROR_NETWORK_TIMEOUT -> SpeechError.NETWORK
         PlatformRecognizer.ERROR_RECOGNIZER_BUSY -> SpeechError.RECOGNIZER_BUSY
         else -> SpeechError.UNKNOWN
+    }
+
+    private companion object {
+        /** How many rankings to ask the platform for. */
+        const val MAX_RESULTS = 5
+
+        /** How many of them travel with the transcript. */
+        const val MAX_ALTERNATIVES = 4
+
+        const val COMPLETE_SILENCE_MILLIS = 1_500
+        const val POSSIBLY_COMPLETE_SILENCE_MILLIS = 1_200
+        const val MINIMUM_SPEECH_MILLIS = 800
     }
 }

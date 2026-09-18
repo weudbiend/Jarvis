@@ -4,21 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
 // TurnRequest is one reasoning step as the Android client describes it.
 type TurnRequest struct {
-	ConversationID      string
-	UserMessage         string
-	ToolResults         []ToolResult
-	Tools               json.RawMessage
-	ScreenContext       string
-	MemoryContext       string
-	ConversationContext string
-	Language            string
-	Tier                Tier
-	Step                int
+	ConversationID string
+	UserMessage    string
+	// Other readings of the same utterance, best first. Empty for typed input.
+	// The model picks among them; see SystemPrompt.
+	TranscriptAlternatives []string
+	ToolResults            []ToolResult
+	Tools                  json.RawMessage
+	ScreenContext          string
+	MemoryContext          string
+	ConversationContext    string
+	// Local time, assistant language and whether the user spoke or typed.
+	DeviceContext string
+	Language      string
+	Tier          Tier
+	Step          int
 }
 
 type ToolResult struct {
@@ -85,7 +91,7 @@ func (a *Assistant) decide(ctx context.Context, request TurnRequest, onText func
 		messages = append(messages, Message{Role: "system", Content: context})
 	}
 	if request.UserMessage != "" {
-		messages = append(messages, Message{Role: "user", Content: request.UserMessage})
+		messages = append(messages, Message{Role: "user", Content: renderUserMessage(request)})
 	}
 	for _, result := range request.ToolResults {
 		messages = append(messages, Message{
@@ -104,7 +110,11 @@ func (a *Assistant) decide(ctx context.Context, request TurnRequest, onText func
 		Messages:    messages,
 		Tools:       tools,
 		Temperature: 0.2,
-		MaxTokens:   600,
+		// 600 was enough for a sentence and a tool call, and not enough for a
+		// turn that calls several tools with real arguments — those came back
+		// truncated, which reaches the device as a malformed argument list and
+		// then as a failure the user sees.
+		MaxTokens: 1200,
 	}
 
 	var response ChatResponse
@@ -185,8 +195,36 @@ func (a *Assistant) Describe(ctx context.Context, question, base64PNG, language 
 	}, nil
 }
 
+// renderUserMessage presents the utterance with the readings the recogniser
+// ranked below it.
+//
+// They are attached to the user turn rather than to the system context on
+// purpose: they are part of what was said, and a model reading them next to the
+// top reading treats them as candidates rather than as background.
+func renderUserMessage(request TurnRequest) string {
+	if len(request.TranscriptAlternatives) == 0 {
+		return request.UserMessage
+	}
+	var builder strings.Builder
+	builder.WriteString(request.UserMessage)
+	builder.WriteString("\n\n(also heard, ranked lower by the recogniser: ")
+	for i, alternative := range request.TranscriptAlternatives {
+		if i > 0 {
+			builder.WriteString("; ")
+		}
+		builder.WriteString(strconv.Quote(alternative))
+	}
+	builder.WriteString(")")
+	return builder.String()
+}
+
 func buildContextBlock(request TurnRequest) string {
 	var builder strings.Builder
+	if request.DeviceContext != "" {
+		builder.WriteString("Right now:\n")
+		builder.WriteString(request.DeviceContext)
+		builder.WriteString("\n\n")
+	}
 	if request.MemoryContext != "" {
 		builder.WriteString("What you know about this user:\n")
 		builder.WriteString(request.MemoryContext)

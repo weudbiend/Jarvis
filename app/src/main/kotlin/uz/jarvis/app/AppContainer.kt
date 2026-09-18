@@ -24,6 +24,7 @@ import uz.jarvis.core.ai.AgentContextBuilder
 import uz.jarvis.core.ai.AgentLoop
 import uz.jarvis.core.ai.AgentTraceRecorder
 import uz.jarvis.core.ai.ModelRouter
+import uz.jarvis.core.ai.ScreenVerifier
 import uz.jarvis.core.audio.AndroidSpeechRecognizer
 import uz.jarvis.core.audio.AndroidTextToSpeech
 import uz.jarvis.core.audio.ContinuousWakeWordDetector
@@ -245,9 +246,13 @@ class AppContainer(private val context: Context) {
         contextBuilder = AgentContextBuilder(
             memoryProvider = { memoryRepository.all() },
             shortTermProvider = { conversationId -> shortTermMemory.context(conversationId) },
+            selfPackage = context.packageName,
         ),
         connectivity = connectivity,
         settingsProvider = { settingsRepository.current() },
+        // Our own package, so "the app did not stay open" can be told apart
+        // from "the user came back to JARVIS to say something else".
+        screenVerifier = ScreenVerifier(accessibilityController, selfPackage = context.packageName),
         traceRecorder = agentTraces,
         logger = logger,
     )

@@ -3,45 +3,78 @@ package uz.jarvis.core.ai
 import uz.jarvis.domain.assistant.ModelTier
 
 /**
- * Picks the cheapest tier that can do the job (README §32).
+ * Picks the tier that can do the job (README §32).
  *
- * The decision is intentionally boring and explainable: local commands never
- * leave the device, screenshots force a vision model, and long or multi-clause
- * requests get the reasoning model.
+ * The rule used to be "short means easy": anything under a dozen words got the
+ * cheap model. Length turned out to predict nothing. "открой телеграм и напиши
+ * Азизу что я опаздываю" is seven words and needs a plan; "привет" is one word
+ * and needs none. What the rule reliably did was hand every real command — they
+ * are nearly all short — to the weakest model available, and a command
+ * understood wrongly costs another turn, another round of tool calls, and the
+ * user's confidence, which is worth more than the token difference.
+ *
+ * So the default is inverted. Anything that might be a request to do something
+ * gets the reasoning model. The cheap model keeps what it is actually good at:
+ * greetings, thanks, and the other short social turns that have no consequences
+ * if answered plainly.
  */
-class ModelRouter(
-    private val complexWordCount: Int = 12,
-) {
+class ModelRouter {
 
     fun route(
         userMessage: String?,
         handledLocally: Boolean,
         involvesScreenshot: Boolean,
         stepIndex: Int,
+        /** True when the recogniser offered more than one reading of the utterance. */
+        transcriptAmbiguous: Boolean = false,
     ): ModelTier = when {
         handledLocally -> ModelTier.LOCAL
         involvesScreenshot -> ModelTier.VISION
         // Once a plan is running, keep the reasoning model: it holds the thread.
         stepIndex > 0 -> ModelTier.REASONING
         userMessage == null -> ModelTier.REASONING
-        isComplex(userMessage) -> ModelTier.REASONING
-        else -> ModelTier.FAST
+        // Choosing between readings of a misheard sentence is judgement, not
+        // lookup, and it is the step that decides what the whole turn does.
+        transcriptAmbiguous -> ModelTier.REASONING
+        isSmallTalk(userMessage) -> ModelTier.FAST
+        else -> ModelTier.REASONING
     }
 
-    private fun isComplex(message: String): Boolean {
-        val words = message.trim().split(WHITESPACE)
-        if (words.size >= complexWordCount) return true
-        return CHAINING_HINTS.any { hint -> message.contains(hint, ignoreCase = true) }
+    /**
+     * Whether this is a social turn rather than a request.
+     *
+     * Deliberately a closed list of whole phrases. Anything unrecognised is
+     * treated as a possible command and routed to the model that can work out
+     * what it means — being wrong here should cost tokens, not comprehension.
+     */
+    private fun isSmallTalk(message: String): Boolean {
+        val normalised = message.trim().lowercase().trim('.', '!', '?', ',', '…')
+        if (normalised.isEmpty()) return false
+        return normalised in SMALL_TALK ||
+            SMALL_TALK.any { phrase ->
+                normalised == "jarvis $phrase" ||
+                    normalised == "jarvis, $phrase" ||
+                    normalised == "джарвис $phrase" ||
+                    normalised == "джарвис, $phrase"
+            }
     }
 
     private companion object {
-        val WHITESPACE = Regex("\\s+")
 
-        /** Words that usually mean "more than one step", across the three launch languages. */
-        val CHAINING_HINTS = listOf(
-            "and then", "after that", "then", "compare", "summarize", "summarise", "find out", "why",
-            "затем", "потом", "сравни", "найди и", "почему",
-            "keyin", "so'ng", "solishtir", "nega",
+        /** Greetings, thanks and acknowledgements in the three launch languages. */
+        val SMALL_TALK = setOf(
+            // English
+            "hi", "hello", "hey", "good morning", "good afternoon", "good evening",
+            "thanks", "thank you", "ok", "okay", "cool", "nice", "bye", "goodbye",
+            "how are you", "who are you", "what's up",
+            // Russian
+            "привет", "здравствуй", "здравствуйте", "добрый день", "доброе утро",
+            "добрый вечер", "спасибо", "спасибо большое", "ок", "окей", "хорошо",
+            "ясно", "понятно", "пока", "до свидания", "как дела", "кто ты",
+            // Uzbek
+            "salom", "assalomu alaykum", "xayrli tong", "xayrli kun", "xayrli kech",
+            "rahmat", "katta rahmat", "mayli", "yaxshi", "xayr", "qalaysan",
+            "qalaysiz", "sen kimsan", "siz kimsiz",
         )
     }
 }

@@ -4,6 +4,82 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — JARVIS understands what was said
+
+**Why:** a conversation on real hardware went: "открой телеграм" → "Похоже,
+Telegram открылся, но я не могу подтвердить, что это сработало корректно";
+"accreditation" → an offer to open Telegram again; "private" → "Сейчас на экране
+всё ещё JARVIS". Three separate defects, each of which on its own makes the
+assistant look like it is not listening.
+
+### Fixed
+
+- **No action could ever be verified.** The loop decided whether a screen-changing
+  action had worked with `uiObserver.isConnected && result.verified`, and every
+  tool with an `OBSERVE_SCREEN` policy sets `verified = false` on purpose — that
+  flag is how a tool says "ask the screen instead". The conjunction was therefore
+  false for every action JARVIS can take, so the model was told that nothing it
+  did had worked and hedged about all of it. A new `ScreenVerifier` looks:
+  it waits for the screen to settle, compares the foreground package with the one
+  the tool targeted, and reports both the verdict and the evidence
+  ("Telegram is in the foreground"), which is what the model then says out loud.
+  A launcher activity in a sibling package counts as the same app; our own window
+  in front is named as the failure it is.
+- **JARVIS read its own window as a failed launch.** Screen context is now
+  labelled when the foreground app is JARVIS itself, so the user typing their
+  next message is no longer evidence that the last action failed.
+- **Misheard speech was answered literally.** The recogniser ranks its guesses
+  and only the top one was kept, so a Russian command transcribed as
+  "accreditation" arrived with no way back. All the rankings now travel with the
+  transcript to the model, which is told the input came through a recogniser and
+  how to read it by sound. Recognition also asks for the language explicitly via
+  `EXTRA_LANGUAGE_PREFERENCE`, allows longer pauses mid-sentence, and no longer
+  prefers the on-device model by default — its failure mode is a confident word
+  from the wrong language rather than a refusal.
+
+### Changed
+
+- `ModelRouter` no longer treats short requests as easy. Length predicted nothing
+  except that real commands, which are nearly all short, got the weakest model.
+  Anything that might be a request now gets the reasoning model; the cheap model
+  keeps greetings and small talk, and an utterance the recogniser was unsure
+  about is always worth the better model.
+- The model sees the screen before it decides, not only afterwards, so "нажми
+  отправить" no longer costs a round trip to discover what is on the display.
+- `PrivacySettings.minimiseDataSentToCloud` does something for the first time: it
+  had a switch in the privacy screen and no effect anywhere. With it on (the
+  default) a turn that has not acted yet sends only which app is in front, not
+  what is written on it.
+- The system prompt gained the judgement the client cannot encode: how to read a
+  misheard word, that a bare app name is a command, that greetings are answered
+  rather than steered back to an earlier task, and that evidence is to be used
+  rather than hedged around.
+- Per-turn token ceiling raised from 600 to 1200: turns that called several tools
+  were being truncated mid-argument-list, which reaches the device as a malformed
+  call.
+
+### Not done
+
+- The on-device recogniser is off by default now, which sends more audio to the
+  platform's recogniser. It is still a constructor flag, not a user-facing
+  setting; making it one needs a voice-settings row and three translations.
+- Nothing here was run on a phone yet.
+
+### Tested
+
+- `go test ./...` green, including the system-prompt contract, which now also
+  requires the recogniser rule.
+- 36 Kotlin tests in `core:ai`, of which 12 are new: seven over `ScreenVerifier`
+  (foreground match, sibling package, wrong app, our own window, unreadable
+  screen, a tap verified by movement, a tap that changed nothing) and five over
+  the loop and router (a confirmed launch reported as verified with its evidence,
+  the screen present on the first turn, our window labelled as ours, alternatives
+  reaching the model on the reasoning tier, the privacy setting withholding
+  screen contents).
+- The Android modules were not compiled here: this environment's network policy
+  blocks `dl.google.com`, so the Android Gradle plugin cannot be fetched. CI
+  builds them.
+
 ## Unreleased — the app says what actually went wrong
 
 **Why:** the first run on real hardware answered "Не удалось связаться с сервером"

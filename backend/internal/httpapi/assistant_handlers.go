@@ -13,16 +13,39 @@ import (
 )
 
 type assistantMessageRequest struct {
-	ConversationID      string          `json:"conversation_id"`
-	Message             string          `json:"message"`
-	ToolResults         []ai.ToolResult `json:"tool_results"`
-	Tools               json.RawMessage `json:"tools"`
-	ScreenContext       string          `json:"screen_context"`
-	MemoryContext       string          `json:"memory_context"`
-	ConversationContext string          `json:"conversation_context"`
-	Language            string          `json:"language"`
-	Tier                string          `json:"tier"`
-	Step                int             `json:"step"`
+	ConversationID string `json:"conversation_id"`
+	Message        string `json:"message"`
+	// Other readings of the same utterance, best first (see ai.TurnRequest).
+	TranscriptAlternatives []string        `json:"transcript_alternatives"`
+	ToolResults            []ai.ToolResult `json:"tool_results"`
+	Tools                  json.RawMessage `json:"tools"`
+	ScreenContext          string          `json:"screen_context"`
+	MemoryContext          string          `json:"memory_context"`
+	ConversationContext    string          `json:"conversation_context"`
+	DeviceContext          string          `json:"device_context"`
+	Language               string          `json:"language"`
+	Tier                   string          `json:"tier"`
+	Step                   int             `json:"step"`
+}
+
+// turnRequest is the same turn in the shape the assistant reasons about.
+// Both handlers build it identically; they differ only in how the answer is
+// delivered, and having built it twice is how the two drifted apart before.
+func (request assistantMessageRequest) turnRequest() ai.TurnRequest {
+	return ai.TurnRequest{
+		ConversationID:         request.ConversationID,
+		UserMessage:            request.Message,
+		TranscriptAlternatives: request.TranscriptAlternatives,
+		ToolResults:            request.ToolResults,
+		Tools:                  request.Tools,
+		ScreenContext:          request.ScreenContext,
+		MemoryContext:          request.MemoryContext,
+		ConversationContext:    request.ConversationContext,
+		DeviceContext:          request.DeviceContext,
+		Language:               defaultLanguage(request.Language),
+		Tier:                   ai.Tier(request.Tier),
+		Step:                   request.Step,
+	}
 }
 
 type assistantMessageResponse struct {
@@ -54,18 +77,7 @@ func (s *Server) handleAssistantMessage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	decision, err := s.assistant.Decide(r.Context(), ai.TurnRequest{
-		ConversationID:      request.ConversationID,
-		UserMessage:         request.Message,
-		ToolResults:         request.ToolResults,
-		Tools:               request.Tools,
-		ScreenContext:       request.ScreenContext,
-		MemoryContext:       request.MemoryContext,
-		ConversationContext: request.ConversationContext,
-		Language:            defaultLanguage(request.Language),
-		Tier:                ai.Tier(request.Tier),
-		Step:                request.Step,
-	})
+	decision, err := s.assistant.Decide(r.Context(), request.turnRequest())
 	if err != nil {
 		if errors.Is(err, ai.ErrProviderUnavailable) {
 			s.logger.Warn("ai provider unavailable", "error", err.Error())
@@ -163,18 +175,7 @@ func (s *Server) handleAssistantStream(w http.ResponseWriter, r *http.Request) {
 		flush()
 	}
 
-	decision, err := s.assistant.DecideStream(r.Context(), ai.TurnRequest{
-		ConversationID:      request.ConversationID,
-		UserMessage:         request.Message,
-		ToolResults:         request.ToolResults,
-		Tools:               request.Tools,
-		ScreenContext:       request.ScreenContext,
-		MemoryContext:       request.MemoryContext,
-		ConversationContext: request.ConversationContext,
-		Language:            defaultLanguage(request.Language),
-		Tier:                ai.Tier(request.Tier),
-		Step:                request.Step,
-	}, func(delta string) {
+	decision, err := s.assistant.DecideStream(r.Context(), request.turnRequest(), func(delta string) {
 		send("text", map[string]string{"delta": delta})
 	})
 	if err != nil {
