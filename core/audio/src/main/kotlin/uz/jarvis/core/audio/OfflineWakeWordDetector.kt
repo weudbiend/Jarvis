@@ -251,7 +251,12 @@ class OfflineWakeWordDetector(
     private fun match(transcript: String): WakeWordDetection? {
         if (transcript.isBlank()) return null
         val found = WakeWordMatch.find(transcript, wakeWordProvider()) ?: return null
-        logger.debug(TAG, "Wake word heard offline")
+        // The transcript is in the log on purpose. "It keeps waking up on its
+        // own" and "it never wakes up" are the same complaint from the outside,
+        // and only what the model actually heard tells them apart. It is a
+        // word or two, it stays on the phone, and it goes no further than the
+        // diagnostics the user chooses to send.
+        logger.info(TAG, "Wake word heard offline in \"${transcript.take(MAX_LOGGED)}\" at ${found.confidence}")
         return WakeWordDetection(clock.nowEpochMillis(), found.confidence, command = "")
     }
 
@@ -292,5 +297,8 @@ class OfflineWakeWordDetector(
 
         /** How long to leave the microphone alone when another app has it. */
         const val REOPEN_MILLIS = 500L
+
+        /** Enough of a transcript to tell a real activation from a mishearing. */
+        const val MAX_LOGGED = 40
     }
 }

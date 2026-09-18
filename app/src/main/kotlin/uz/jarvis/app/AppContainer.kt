@@ -271,7 +271,7 @@ class AppContainer(private val context: Context) {
 
     // ------------------------------------------------------------------ voice
 
-    val speechRecognizer = AndroidSpeechRecognizer(context)
+    val speechRecognizer = AndroidSpeechRecognizer(context, logger = logger)
 
     val textToSpeech = AndroidTextToSpeech(context)
 

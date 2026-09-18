@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import uz.jarvis.domain.audio.SpeechError
 import uz.jarvis.domain.audio.SpeechEvent
 import uz.jarvis.domain.audio.SpeechRecognizer
+import uz.jarvis.core.common.Logger
+import uz.jarvis.core.common.NoOpLogger
 import uz.jarvis.domain.settings.AssistantLanguage
 
 /**
@@ -36,6 +38,16 @@ class AndroidSpeechRecognizer(
      * [listen] falls back on its own when the network cannot carry it.
      */
     private val preferOffline: Boolean = false,
+    /**
+     * Where every session start and every failure is recorded.
+     *
+     * Not decoration. Each start of this recogniser is a chime on most phones,
+     * and each failure is a microphone that closed before its owner finished
+     * speaking — both of which are reported as "it keeps beeping" and "it turns
+     * itself off", and neither of which anybody can tell apart afterwards
+     * without a line saying which happened and why.
+     */
+    private val logger: Logger = NoOpLogger,
 ) : SpeechRecognizer {
 
     override val isAvailable: Boolean
@@ -116,6 +128,7 @@ class AndroidSpeechRecognizer(
             override fun onEndOfSpeech() = Unit
 
             override fun onError(error: Int) {
+                logger.info(TAG, "Recognition ended: code=$error ${describe(error)}")
                 trySend(SpeechEvent.Error(error.toSpeechError(), describe(error)))
                 close()
             }
@@ -155,6 +168,7 @@ class AndroidSpeechRecognizer(
         }
 
         recognizer.setRecognitionListener(listener)
+        logger.info(TAG, "Recognition session starting: $languageTag offline=$offline")
         recognizer.startListening(intentFor(languageTag, offline))
 
         awaitClose {
@@ -245,6 +259,8 @@ class AndroidSpeechRecognizer(
         (listOf(preferred) + AssistantLanguage.entries.map { it.tag }).distinct()
 
     private companion object {
+        const val TAG = "SpeechRecognizer"
+
         /** How many rankings to ask the platform for. */
         const val MAX_RESULTS = 5
 

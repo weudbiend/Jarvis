@@ -190,9 +190,21 @@ class JarvisAssistantService : LifecycleService() {
         runCatching { manager.notify(NOTIFICATION_ID, notification(text)) }
     }
 
+    /**
+     * The notification's title, with the build in it.
+     *
+     * Two rounds of this project were spent on "it is not fixed" against a
+     * phone running the build from before the fix, with no way for either side
+     * to tell. The number is now in the shade, always, next to the state.
+     */
+    private fun title(): String {
+        val build = buildLabel ?: return getString(R.string.jarvis_listening_title)
+        return "${getString(R.string.jarvis_listening_title)} · $build"
+    }
+
     private fun notification(text: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.jarvis_listening_title))
+            .setContentTitle(title())
             .setContentText(text)
             // Without this the text is one truncated line, and every one of
             // these messages is longer than that.
@@ -295,6 +307,10 @@ class JarvisAssistantService : LifecycleService() {
          */
         @Volatile
         var modelStatusProvider: (() -> StateFlow<WakeWordModelStore.Status>)? = null
+
+        /** Which build this is, shown in the notification. Set at wiring time. */
+        @Volatile
+        var buildLabel: String? = null
 
         /** The controller, once anything has needed one. */
         @Volatile

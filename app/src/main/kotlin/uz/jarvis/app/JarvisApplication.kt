@@ -41,6 +41,8 @@ class JarvisApplication : Application() {
         // build the whole graph at process start, which is what delayed the
         // accessibility service badly enough to look broken.
         JarvisAssistantService.modelStatusProvider = { container.wakeWordModelStore.status }
+        // A constant, so no graph is built to read it.
+        JarvisAssistantService.buildLabel = BuildConfig.VERSION_NAME
         AssistantLauncher.intentFactory = { context: Context ->
             Intent(context, MainActivity::class.java)
         }
