@@ -42,9 +42,15 @@ class WakeWordMatchTest {
     }
 
     @Test
-    fun `a changed wake word is the one that counts`() {
+    fun `a changed wake word adds a name rather than taking one away`() {
+        // This test used to assert the opposite, and the opposite cost a week.
+        // A phone came back with "астра" in the wake-word field — typed in once
+        // and forgotten — and from then on saying "Джарвис" to it did nothing
+        // at all, which reads as a broken microphone rather than as a setting
+        // nobody remembers changing. An assistant that will not answer to its
+        // own name is broken in a way nobody thinks to look for.
         assertNotNull(WakeWordMatch.find("алиса сколько времени", "алиса"))
-        assertNull(WakeWordMatch.find("джарвис сколько времени", "алиса"))
+        assertNotNull(WakeWordMatch.find("джарвис сколько времени", "алиса"))
     }
 
     @Test
