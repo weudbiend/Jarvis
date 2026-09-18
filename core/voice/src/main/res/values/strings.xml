@@ -49,4 +49,11 @@
     <string name="overlay_listening">Listening…</string>
     <string name="overlay_thinking">Thinking…</string>
     <string name="overlay_acting">Working…</string>
+    <string name="overlay_hint">Write or say what you need…</string>
+    <string name="overlay_speak">Speak</string>
+    <string name="overlay_send">Send</string>
+    <string name="overlay_close">Close</string>
+    <string name="jarvis_listening_silent">Listening for the wake word on this device. No sound, nothing sent anywhere.</string>
+    <string name="jarvis_listening_preparing">Preparing silent listening — %1$d%%. Until it is ready the wake word uses the system recogniser, which chimes.</string>
+    <string name="jarvis_listening_noisy">Listening through the system recogniser, which chimes. Silent listening needs a one-off download and could not get it: %1$s</string>
 </resources>

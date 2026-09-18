@@ -13,7 +13,6 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -62,17 +61,19 @@ class AssistantOverlay(private val context: Context) {
      * @param onSubmit text the user typed into the panel.
      * @param onMicrophone the user asked to speak instead.
      * @param onDismiss the user closed the panel.
+     * @param messages the words the panel shows, already in the user's language.
      */
     fun show(
         onSubmit: (String) -> Unit,
         onMicrophone: () -> Unit,
         onDismiss: () -> Unit,
+        messages: OverlayCopy,
     ) {
         if (root != null) return
         val manager = windowManager ?: return
         if (!isPermitted) return
 
-        val view = buildView(onSubmit, onMicrophone, onDismiss)
+        val view = buildView(onSubmit, onMicrophone, onDismiss, messages)
         focusable = false
         runCatching { manager.addView(view, layoutParams(focusable = false)) }
             .onSuccess { root = view }
@@ -105,12 +106,14 @@ class AssistantOverlay(private val context: Context) {
         onSubmit: (String) -> Unit,
         onMicrophone: () -> Unit,
         onDismiss: () -> Unit,
+        messages: OverlayCopy,
     ): LinearLayout {
         val padding = dp(16)
 
         val statusLine = TextView(context).apply {
             setTextColor(ACCENT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            text = messages.ready
         }
         val transcriptLine = TextView(context).apply {
             setTextColor(Color.WHITE)
@@ -118,19 +121,30 @@ class AssistantOverlay(private val context: Context) {
             visibility = View.GONE
             setPadding(0, dp(6), 0, 0)
         }
+
+        /*
+         * The field, and it has to look like one.
+         *
+         * It was already here and nobody could see it: no hint, no background,
+         * white text on a dark panel — an empty gap between the answer and the
+         * buttons. "There should be an input in the panel" is a report that the
+         * input is invisible, not that it is missing.
+         */
         val field = EditText(context).apply {
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#80FFFFFF"))
+            setHintTextColor(HINT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            inputType = InputType.TYPE_CLASS_TEXT
+            hint = messages.hint
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_ACTION_SEND
-            background = null
-            setPadding(0, dp(8), 0, dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(FIELD_BACKGROUND)
+            }
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEND) {
-                    text.toString().trim().takeIf { it.isNotEmpty() }?.let(onSubmit)
-                    setText("")
-                    releaseFocus()
+                    send(onSubmit)
                     true
                 } else {
                     false
@@ -144,23 +158,25 @@ class AssistantOverlay(private val context: Context) {
             }
         }
 
-        val buttons = LinearLayout(context).apply {
+        val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(statusLine, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(iconButton(CLOSE_LABEL, messages.close) { onDismiss() })
+        }
+
+        val composer = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+            addView(field, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(
-                Button(context).apply {
-                    text = MIC_LABEL
-                    setOnClickListener {
-                        releaseFocus()
-                        onMicrophone()
-                    }
+                iconButton(MIC_LABEL, messages.speak) {
+                    releaseFocus()
+                    onMicrophone()
                 },
             )
-            addView(
-                Button(context).apply {
-                    text = CLOSE_LABEL
-                    setOnClickListener { onDismiss() }
-                },
-            )
+            addView(iconButton(SEND_LABEL, messages.send) { send(onSubmit) })
         }
 
         status = statusLine
@@ -174,12 +190,39 @@ class AssistantOverlay(private val context: Context) {
                 cornerRadius = dp(20).toFloat()
                 setColor(Color.parseColor("#F21B1B1F"))
             }
-            addView(statusLine)
+            addView(header)
             addView(transcriptLine)
-            addView(field)
-            addView(buttons)
+            addView(composer)
         }
     }
+
+    /** Sends whatever is in the field, and gets the keyboard out of the way. */
+    private fun send(onSubmit: (String) -> Unit) {
+        val editor = input ?: return
+        editor.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onSubmit)
+        editor.setText("")
+        releaseFocus()
+    }
+
+    /**
+     * A symbol you can tap.
+     *
+     * A plain Button would do the job and would bring sixty-four density
+     * pixels of minimum width, its own margins and a raised background with it —
+     * three of those beside a text field leave no field. A text view with
+     * padding is the whole of what is wanted here, and [description] is what a
+     * screen reader says instead of reading out an emoji.
+     */
+    private fun iconButton(symbol: String, description: String, onClick: () -> Unit) =
+        TextView(context).apply {
+            text = symbol
+            contentDescription = description
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            isClickable = true
+            isFocusable = false
+            setOnClickListener { onClick() }
+        }
 
     /**
      * A window at the bottom of the screen that takes the keyboard only while
@@ -257,18 +300,29 @@ class AssistantOverlay(private val context: Context) {
 
     private companion object {
         val ACCENT: Int = Color.parseColor("#4FC3F7")
+        val HINT: Int = Color.parseColor("#8CFFFFFF")
+        val FIELD_BACKGROUND: Int = Color.parseColor("#26FFFFFF")
+
+        val WRAP: Int = LinearLayout.LayoutParams.WRAP_CONTENT
 
         // Symbols rather than words: the panel has no room for a label, and
         // these need no translation.
         const val MIC_LABEL = "🎤"
+        const val SEND_LABEL = "➤"
         const val CLOSE_LABEL = "✕"
     }
 }
 
-/** The four words the panel can show, already in the user's language. */
+/** Everything the panel says, already in the user's language. */
 data class OverlayCopy(
     val ready: String,
     val listening: String,
     val thinking: String,
     val acting: String,
+    /** What the empty text field invites the user to do. */
+    val hint: String,
+    /** Spoken labels for the three symbols, for a screen reader. */
+    val speak: String,
+    val send: String,
+    val close: String,
 )

@@ -37,6 +37,10 @@ class JarvisApplication : Application() {
         // build the entire graph at process start and undo the point of this.
         // The service calls this only when it is genuinely starting up.
         JarvisAssistantService.controllerProvider = { container.voiceSession }
+        // Lazily, like the provider above: touching the container here would
+        // build the whole graph at process start, which is what delayed the
+        // accessibility service badly enough to look broken.
+        JarvisAssistantService.modelStatusProvider = { container.wakeWordModelStore.status }
         AssistantLauncher.intentFactory = { context: Context ->
             Intent(context, MainActivity::class.java)
         }

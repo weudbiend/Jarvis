@@ -14,7 +14,9 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import uz.jarvis.core.audio.WakeWordModelStore
 
 /**
  * Keeps the wake word alive while the user wants it (README §36).
@@ -50,6 +52,7 @@ class JarvisAssistantService : LifecycleService() {
                     session.startWakeWordListening()
                     followTurns(session)
                 }
+                followModel()
                 START_STICKY
             }
         }
@@ -70,6 +73,10 @@ class JarvisAssistantService : LifecycleService() {
             listening = getString(R.string.overlay_listening),
             thinking = getString(R.string.overlay_thinking),
             acting = getString(R.string.overlay_acting),
+            hint = getString(R.string.overlay_hint),
+            speak = getString(R.string.overlay_speak),
+            send = getString(R.string.overlay_send),
+            close = getString(R.string.overlay_close),
         )
 
         lifecycleScope.launch {
@@ -88,6 +95,7 @@ class JarvisAssistantService : LifecycleService() {
                                 session.cancelCurrentTurn()
                                 overlay.hide()
                             },
+                            messages = copy,
                         )
                     }
                 } else if (overlay.isShowing && dismissal == null) {
@@ -105,6 +113,34 @@ class JarvisAssistantService : LifecycleService() {
         }
     }
 
+    /**
+     * Keeps the notification honest about which wake word is running.
+     *
+     * The difference between the two is the difference between a phone that is
+     * silent and a phone that chimes, and from the outside they look identical —
+     * so the one place the user is guaranteed to see says which it is, and how
+     * far along the one-off download has got. It was only in the diagnostics
+     * export before, which is no use to somebody holding a phone that is still
+     * making a noise.
+     */
+    private fun followModel() {
+        if (watchingModel) return
+        val status = runCatching { modelStatusProvider?.invoke() }.getOrNull() ?: return
+        watchingModel = true
+        lifecycleScope.launch {
+            status.collect { current -> updateNotification(describe(current)) }
+        }
+    }
+
+    private fun describe(status: WakeWordModelStore.Status): String = when (status) {
+        is WakeWordModelStore.Status.Ready -> getString(R.string.jarvis_listening_silent)
+        is WakeWordModelStore.Status.Downloading ->
+            getString(R.string.jarvis_listening_preparing, status.percent)
+        is WakeWordModelStore.Status.Failed ->
+            getString(R.string.jarvis_listening_noisy, status.reason)
+        WakeWordModelStore.Status.Absent -> getString(R.string.jarvis_listening_text)
+    }
+
     override fun onBind(intent: Intent): IBinder? {
         super.onBind(intent)
         return null
@@ -115,20 +151,43 @@ class JarvisAssistantService : LifecycleService() {
         dismissal?.cancel()
         overlay.hide()
         following = false
+        watchingModel = false
         super.onDestroy()
     }
 
     /** Whether the state collector is already running. */
     private var following = false
 
+    /** Whether the model-status collector is already running. */
+    private var watchingModel = false
+
     /** Pending "take the panel away" job, cancelled by any new turn. */
     private var dismissal: Job? = null
 
     private fun startForegroundWithNotification() {
         createChannel()
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val notification = notification(getString(R.string.jarvis_listening_text))
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    /** Replaces the text of the notification already showing. */
+    private fun updateNotification(text: String) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        runCatching { manager.notify(NOTIFICATION_ID, notification(text)) }
+    }
+
+    private fun notification(text: String): Notification =
+        NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.jarvis_listening_title))
-            .setContentText(getString(R.string.jarvis_listening_text))
+            .setContentText(text)
+            // Without this the text is one truncated line, and every one of
+            // these messages is longer than that.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -141,13 +200,6 @@ class JarvisAssistantService : LifecycleService() {
                 stopIntent(),
             )
             .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-    }
 
     private fun contentIntent(): PendingIntent? {
         val intent = AssistantLauncher.intentFactory?.invoke(this) ?: return null
@@ -222,6 +274,15 @@ class JarvisAssistantService : LifecycleService() {
          */
         @Volatile
         var controllerProvider: (() -> VoiceSessionController)? = null
+
+        /**
+         * Where the offline wake-word model has got to, set at wiring time.
+         *
+         * Null until something has wired it, and the notification then says only
+         * what it said before.
+         */
+        @Volatile
+        var modelStatusProvider: (() -> StateFlow<WakeWordModelStore.Status>)? = null
 
         /** The controller, once anything has needed one. */
         @Volatile

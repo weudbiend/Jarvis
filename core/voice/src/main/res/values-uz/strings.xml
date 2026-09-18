@@ -41,4 +41,11 @@
     <string name="overlay_listening">Tinglayapman…</string>
     <string name="overlay_thinking">O‘ylayapman…</string>
     <string name="overlay_acting">Bajaryapman…</string>
+    <string name="overlay_hint">Nima kerakligini yozing yoki ayting…</string>
+    <string name="overlay_speak">Gapirish</string>
+    <string name="overlay_send">Yuborish</string>
+    <string name="overlay_close">Yopish</string>
+    <string name="jarvis_listening_silent">Nomni telefonning o‘zida eshitaman. Ovozsiz, hech qayerga hech narsa yuborilmaydi.</string>
+    <string name="jarvis_listening_preparing">Ovozsiz tinglashni tayyorlayapman — %1$d%%. Tayyor bo‘lmaguncha nomni tizim tanuvchisi eshitadi, u esa signal beradi.</string>
+    <string name="jarvis_listening_noisy">Tizim tanuvchisi orqali tinglayapman, shuning uchun signal bor. Ovozsiz tinglash uchun bir martalik yuklab olish kerak, u amalga oshmadi: %1$s</string>
 </resources>

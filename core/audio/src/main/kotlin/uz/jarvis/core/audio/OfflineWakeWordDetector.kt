@@ -90,14 +90,18 @@ class OfflineWakeWordDetector(
             while (currentCoroutineContext().isActive) {
                 val heard = session(loaded)
                 if (heard != null) {
+                    // Hearing the name is the end of this detector's job. What
+                    // happens next — JARVIS answering out loud, then the
+                    // platform recogniser taking the request — needs the
+                    // microphone and the speaker to itself, and the surest way
+                    // to stay out of its way is to stop rather than to wait a
+                    // moment and open the microphone again. The voice session
+                    // starts the wake word again when the turn is over.
                     emit(heard)
-                    // The turn now owns the microphone: JARVIS answers out loud
-                    // and then opens the recogniser for the request. Reopening
-                    // underneath that would take the request's own audio.
-                    delay(AFTER_DETECTION_MILLIS)
-                } else {
-                    delay(REOPEN_MILLIS)
+                    return@flow
                 }
+                // The microphone gave nothing: another app has it for a moment.
+                delay(REOPEN_MILLIS)
             }
         } finally {
             runCatching { loaded.close() }
@@ -118,7 +122,11 @@ class OfflineWakeWordDetector(
 
         val recorder = try {
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                // MIC rather than VOICE_RECOGNITION: this runs while JARVIS may
+                // be speaking, and the recognition source puts some devices into
+                // a capture mode that ducks or cuts playback. Spotting one known
+                // word does not need the cleaner source.
+                MediaRecorder.AudioSource.MIC,
                 SAMPLE_RATE,
                 CHANNEL,
                 ENCODING,
@@ -140,18 +148,22 @@ class OfflineWakeWordDetector(
         return try {
             if (recorder.state != AudioRecord.STATE_INITIALIZED) return null
             recorder.startRecording()
+            logger.debug(TAG, "Microphone open, listening for the wake word")
             listen(recorder, recognizer)
         } catch (error: IllegalStateException) {
             logger.debug(TAG, "Microphone lost: ${error.message}")
             null
         } finally {
             // Release before anything else runs: the request that follows a
-            // detection needs this microphone.
+            // detection needs this microphone. Logged because a microphone this
+            // detector still holds during a turn is exactly how voice input
+            // stops working, and from the outside that looks like nothing.
             runCatching {
                 if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
             }
             recorder.release()
             runCatching { recognizer.close() }
+            logger.debug(TAG, "Microphone released")
         }
     }
 
@@ -278,8 +290,7 @@ class OfflineWakeWordDetector(
         /** Nobody says a wake word for six seconds; decode what there is. */
         const val MAX_UTTERANCE_FRAMES = 60
 
-        /** Long enough for the turn that follows to take the microphone. */
-        const val AFTER_DETECTION_MILLIS = 2_000L
+        /** How long to leave the microphone alone when another app has it. */
         const val REOPEN_MILLIS = 500L
     }
 }
