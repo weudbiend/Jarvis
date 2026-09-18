@@ -1,5 +1,8 @@
 package uz.jarvis.core.ai
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import uz.jarvis.core.common.Clock
@@ -253,7 +256,25 @@ class AgentLoop(
                 stepIndex = step,
             )
 
-            val decision = gateway.decide(turn).getOrElse { error ->
+            // The pieces are produced on the network thread, so they travel
+            // through a channel and are emitted from this coroutine — a flow may
+            // only be emitted to by the coroutine that collects it.
+            val result = coroutineScope {
+                val pieces = Channel<String>(Channel.UNLIMITED)
+                val answer = async {
+                    try {
+                        gateway.decideStreaming(turn) { piece -> pieces.trySend(piece) }
+                    } finally {
+                        pieces.close()
+                    }
+                }
+                for (piece in pieces) {
+                    emit(AgentEvent.PartialReply(piece))
+                }
+                answer.await()
+            }
+
+            val decision = result.getOrElse { error ->
                 logger.warn(TAG, "Gateway failed", error)
                 trace.record(AgentTrace.Stage.FAILURE, "gateway: ${error.javaClass.simpleName}", clock.nowEpochMillis())
                 emit(

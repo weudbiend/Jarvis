@@ -2,6 +2,7 @@ package uz.jarvis.core.voice
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +54,21 @@ class VoiceSessionController(
     private var wakeWordJob: Job? = null
 
     /**
+     * Sentences waiting to be spoken, in order.
+     *
+     * Speaking suspends until the words are out, and the agent loop must not
+     * wait for that — so the loop drops sentences here and a single consumer
+     * says them one after another. One consumer is what keeps the order.
+     */
+    private val speechQueue = Channel<String>(Channel.UNLIMITED)
+
+    /** What has already been handed to the queue during this turn. */
+    private val spoken = StringBuilder()
+
+    /** Received from the model but not yet a whole sentence. */
+    private val unspoken = StringBuilder()
+
+    /**
      * Whether the user wants the wake word at all, as opposed to it being off
      * right now because a turn is using the microphone.
      *
@@ -64,6 +80,19 @@ class VoiceSessionController(
     private var wakeWordWanted = false
     private var turnJob: Job? = null
     private var listenJob: Job? = null
+
+    init {
+        scope.launch {
+            for (text in speechQueue) {
+                val settings = settingsProvider()
+                textToSpeech.prepare(settings.language.tag)
+                textToSpeech.setSpeechRate(settings.voice.speechRate)
+                textToSpeech.setPitch(settings.voice.pitch)
+                textToSpeech.selectVoice(settings.voice.voiceName)
+                textToSpeech.speak(text, flush = false)
+            }
+        }
+    }
 
     /** Starts the local wake-word gate. Safe to call repeatedly. */
     fun startWakeWordListening() {
@@ -180,6 +209,9 @@ class VoiceSessionController(
         listenJob?.cancel()
         listenJob = null
         textToSpeech.stop()
+        while (speechQueue.tryReceive().isSuccess) Unit
+        spoken.clear()
+        unspoken.clear()
         _state.value = _state.value.copy(
             phase = VoicePhase.IDLE,
             activeTool = null,
@@ -202,6 +234,8 @@ class VoiceSessionController(
         }
 
         turnJob?.cancel()
+        spoken.clear()
+        unspoken.clear()
         turnJob = scope.launch {
             val settings = settingsProvider()
             val request = AssistantRequest(
@@ -229,6 +263,23 @@ class VoiceSessionController(
                     is AgentEvent.ToolFinished ->
                         _state.value = _state.value.copy(activeTool = null)
 
+                    is AgentEvent.PartialReply -> {
+                        if (channel != InputChannel.VOICE) return@collect
+                        unspoken.append(event.text)
+                        // A sentence is the smallest thing worth saying: shorter
+                        // pieces would be read as separate utterances and sound
+                        // chopped.
+                        while (true) {
+                            val end = endOfSentence(unspoken) ?: break
+                            val sentence = unspoken.substring(0, end).trim()
+                            unspoken.delete(0, end)
+                            if (sentence.isNotEmpty()) {
+                                spoken.append(sentence).append(' ')
+                                speechQueue.trySend(sentence)
+                            }
+                        }
+                    }
+
                     is AgentEvent.Speaking -> Unit
 
                     is AgentEvent.Finished -> {
@@ -243,7 +294,16 @@ class VoiceSessionController(
                         onTurnFinished(request, reply)
 
                         if (channel == InputChannel.VOICE || outcome.pendingConfirmation != null) {
-                            speak(reply, settings)
+                            val alreadySaid = spoken.toString().trim()
+                            val remainder = when {
+                                alreadySaid.isEmpty() -> reply
+                                reply.startsWith(alreadySaid) -> reply.removePrefix(alreadySaid).trim()
+                                // The final message is not what was being
+                                // streamed — a local message, or a different
+                                // model turn. Say it in full.
+                                else -> reply
+                            }
+                            if (remainder.isNotEmpty()) speak(remainder, settings)
                         }
 
                         _state.value = _state.value.copy(phase = VoicePhase.IDLE, note = null)
@@ -262,6 +322,22 @@ class VoiceSessionController(
                 }
             }
         }
+    }
+
+    /**
+     * Where the first sentence in [buffer] ends, or null while it is unfinished.
+     *
+     * A full stop inside a number or an abbreviation would cut a sentence in
+     * half, so a boundary counts only when the next character is a space or the
+     * end of what has arrived so far.
+     */
+    private fun endOfSentence(buffer: StringBuilder): Int? {
+        for (index in buffer.indices) {
+            if (buffer[index] !in SENTENCE_ENDINGS) continue
+            val next = buffer.getOrNull(index + 1)
+            if (next == null || next.isWhitespace()) return index + 1
+        }
+        return null
     }
 
     private suspend fun speak(text: String, settings: AssistantSettings) {
@@ -284,6 +360,8 @@ class VoiceSessionController(
     }
 
     private companion object {
+        val SENTENCE_ENDINGS = charArrayOf('.', '!', '?', '…').concatToString()
+
         const val TAG = "VoiceSession"
     }
 }

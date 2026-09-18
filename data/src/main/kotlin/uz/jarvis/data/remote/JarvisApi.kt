@@ -5,6 +5,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Streaming
 
 /** Versioned backend API (README §31 — "Use versioned APIs"). */
 interface JarvisApi {
@@ -23,6 +24,17 @@ interface JarvisApi {
 
     @POST("api/v1/assistant/message")
     suspend fun assistantMessage(@Body request: AssistantMessageRequest): AssistantMessageResponse
+
+    /**
+     * The same turn as an event stream. The body is read line by line rather
+     * than parsed in one go, so @Streaming is what keeps OkHttp from buffering
+     * the whole response — which would defeat the purpose.
+     */
+    @Streaming
+    @POST("api/v1/assistant/message/stream")
+    suspend fun assistantMessageStream(
+        @Body request: AssistantMessageRequest,
+    ): okhttp3.ResponseBody
 
     @POST("api/v1/assistant/vision")
     suspend fun vision(@Body request: VisionRequest): VisionResponse

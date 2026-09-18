@@ -57,6 +57,27 @@ func NewAssistant(client Provider, router *ModelRouter) *Assistant {
 
 // Decide runs one turn and translates the provider's answer into a Decision.
 func (a *Assistant) Decide(ctx context.Context, request TurnRequest) (Decision, error) {
+	return a.decide(ctx, request, nil)
+}
+
+// DecideStream is Decide with the answer delivered as it is written.
+//
+// onText is called with each piece of prose the model produces, so the device
+// can start speaking the first sentence while the rest is still being
+// generated. Tool calls are not streamed: half an argument list is not
+// something anything can act on, so they arrive complete in the Decision.
+//
+// A provider that cannot stream still works — the whole answer arrives as one
+// piece at the end, which is exactly what Decide would have returned.
+func (a *Assistant) DecideStream(
+	ctx context.Context,
+	request TurnRequest,
+	onText func(string),
+) (Decision, error) {
+	return a.decide(ctx, request, onText)
+}
+
+func (a *Assistant) decide(ctx context.Context, request TurnRequest, onText func(string)) (Decision, error) {
 	model := a.router.Model(request.Tier)
 
 	messages := []Message{{Role: "system", Content: SystemPrompt(request.Language)}}
@@ -78,13 +99,20 @@ func (a *Assistant) Decide(ctx context.Context, request TurnRequest) (Decision, 
 		return Decision{}, err
 	}
 
-	response, err := a.client.Chat(ctx, ChatRequest{
+	chatRequest := ChatRequest{
 		Model:       model,
 		Messages:    messages,
 		Tools:       tools,
 		Temperature: 0.2,
 		MaxTokens:   600,
-	})
+	}
+
+	var response ChatResponse
+	if streamer, ok := a.client.(StreamingProvider); ok && onText != nil {
+		response, err = streamer.ChatStream(ctx, chatRequest, onText)
+	} else {
+		response, err = a.client.Chat(ctx, chatRequest)
+	}
 	if err != nil {
 		return Decision{}, err
 	}

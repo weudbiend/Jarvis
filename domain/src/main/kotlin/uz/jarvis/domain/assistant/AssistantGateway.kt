@@ -8,6 +8,23 @@ import uz.jarvis.domain.tool.ToolSpec
  */
 interface AssistantGateway {
     suspend fun decide(request: AgentTurnRequest): Result<AgentDecision>
+
+    /**
+     * The same turn, with the prose reported as the model writes it.
+     *
+     * [onText] receives each piece of the answer so the device can start
+     * speaking the first sentence instead of waiting for the last — the
+     * difference between a wait of a few hundred milliseconds and a wait of
+     * several seconds, which is most of what "slow" means to someone talking to
+     * an assistant.
+     *
+     * The default keeps working for any gateway that has nothing to stream: the
+     * answer simply arrives in one piece.
+     */
+    suspend fun decideStreaming(
+        request: AgentTurnRequest,
+        onText: (String) -> Unit,
+    ): Result<AgentDecision> = decide(request)
 }
 
 /**

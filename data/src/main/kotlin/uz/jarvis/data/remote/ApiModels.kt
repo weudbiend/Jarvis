@@ -135,3 +135,11 @@ data class ConfigResponse(
 
 @Serializable
 data class ErrorResponse(val error: String, val code: String? = null)
+
+/** One piece of a streamed answer. */
+@Serializable
+data class TextDelta(val delta: String)
+
+/** A failure that arrived after the stream had already started. */
+@Serializable
+data class StreamError(val code: String, val message: String = "")

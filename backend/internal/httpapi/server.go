@@ -62,6 +62,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/account", s.authenticate(s.handleDeleteAccount))
 
 	mux.HandleFunc("POST /api/v1/assistant/message", s.authenticate(s.rateLimit(s.handleAssistantMessage)))
+	mux.HandleFunc("POST /api/v1/assistant/message/stream", s.authenticate(s.rateLimit(s.handleAssistantStream)))
 	mux.HandleFunc("POST /api/v1/assistant/vision", s.authenticate(s.rateLimit(s.handleVision)))
 	mux.HandleFunc("POST /api/v1/assistant/search", s.authenticate(s.rateLimit(s.handleSearch)))
 

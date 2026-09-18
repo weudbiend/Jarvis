@@ -51,6 +51,12 @@ data class PendingConfirmation(
 
 /** Progress events the UI and the voice session observe while a turn runs. */
 sealed interface AgentEvent {
+
+    /**
+     * A piece of the answer, while the model is still writing it. Several of
+     * these arrive before [Speaking], and together they spell the same text.
+     */
+    data class PartialReply(val text: String) : AgentEvent
     data class Thinking(val note: String) : AgentEvent
     data class ToolStarted(val toolName: String) : AgentEvent
     data class ToolFinished(val record: ToolExecutionRecord) : AgentEvent

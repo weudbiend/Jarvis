@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -80,6 +81,103 @@ func (s *Server) handleAssistantMessage(w http.ResponseWriter, r *http.Request) 
 	s.recordUsage(r, user, decision)
 
 	writeJSON(w, http.StatusOK, assistantMessageResponse{
+		Type:      decision.Type,
+		Text:      decision.Text,
+		ToolCalls: decision.ToolCalls,
+		Usage: &usageResponse{
+			Model:            decision.Model,
+			InputTokens:      decision.InputTokens,
+			OutputTokens:     decision.OutputTokens,
+			EstimatedCostUSD: ai.EstimateCostUSD(decision.Model, decision.InputTokens, decision.OutputTokens),
+		},
+	})
+}
+
+// handleAssistantStream answers the same turn as handleAssistantMessage, but
+// sends the prose as the model writes it.
+//
+// Three event types go over the wire:
+//
+//	event: text   {"delta":"..."}   a piece of the answer, as it is written
+//	event: done   {the full reply}  tool calls, the final text and the usage
+//	event: error  {code, message}   something failed after streaming began
+//
+// The device speaks each sentence as it arrives, so the wait before JARVIS
+// starts talking is the time to the first few words rather than to the last.
+// Errors that happen before the first byte still use ordinary status codes —
+// only a failure mid-stream has to be reported as an event, because by then the
+// response has already said 200.
+func (s *Server) handleAssistantStream(w http.ResponseWriter, r *http.Request) {
+	var request assistantMessageRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.Message == "" && len(request.ToolResults) == 0 {
+		writeError(w, http.StatusBadRequest, "empty_turn", "Nothing to reason about")
+		return
+	}
+
+	user := userID(r.Context())
+	if !s.withinQuota(w, r, user) {
+		return
+	}
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "internal", "Streaming is not supported here")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	// nginx buffers proxied responses by default, which would hold every chunk
+	// until the end and undo the point of this endpoint.
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	send := func(event string, payload any) {
+		body, err := json.Marshal(payload)
+		if err != nil {
+			s.logger.Error("encode stream event", "error", err.Error())
+			return
+		}
+		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, body)
+		flusher.Flush()
+	}
+
+	decision, err := s.assistant.DecideStream(r.Context(), ai.TurnRequest{
+		ConversationID:      request.ConversationID,
+		UserMessage:         request.Message,
+		ToolResults:         request.ToolResults,
+		Tools:               request.Tools,
+		ScreenContext:       request.ScreenContext,
+		MemoryContext:       request.MemoryContext,
+		ConversationContext: request.ConversationContext,
+		Language:            defaultLanguage(request.Language),
+		Tier:                ai.Tier(request.Tier),
+		Step:                request.Step,
+	}, func(delta string) {
+		send("text", map[string]string{"delta": delta})
+	})
+	if err != nil {
+		if errors.Is(err, ai.ErrProviderUnavailable) {
+			s.logger.Warn("ai provider unavailable", "error", err.Error())
+			send("error", map[string]string{
+				"code":    "provider_unavailable",
+				"message": "The assistant is temporarily unavailable",
+			})
+			return
+		}
+		s.logger.Error("assistant turn failed", "error", err.Error())
+		send("error", map[string]string{"code": "internal", "message": "The assistant could not answer"})
+		return
+	}
+
+	s.recordUsage(r, user, decision)
+
+	send("done", assistantMessageResponse{
 		Type:      decision.Type,
 		Text:      decision.Text,
 		ToolCalls: decision.ToolCalls,

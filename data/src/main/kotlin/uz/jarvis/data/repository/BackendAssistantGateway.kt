@@ -2,9 +2,16 @@ package uz.jarvis.data.repository
 
 import uz.jarvis.core.common.Logger
 import uz.jarvis.core.common.NoOpLogger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import uz.jarvis.core.tools.ToolSchema
 import uz.jarvis.data.remote.AssistantMessageRequest
+import uz.jarvis.data.remote.AssistantMessageResponse
 import uz.jarvis.data.remote.JarvisApi
+import uz.jarvis.data.remote.ServerSentEvents
+import uz.jarvis.data.remote.StreamError
+import uz.jarvis.data.remote.TextDelta
 import uz.jarvis.data.remote.ToolResultDto
 import uz.jarvis.domain.assistant.AgentDecision
 import uz.jarvis.domain.assistant.AgentTurnRequest
@@ -26,31 +33,83 @@ class BackendAssistantGateway(
 ) : AssistantGateway {
 
     override suspend fun decide(request: AgentTurnRequest): Result<AgentDecision> = try {
-        val response = api.assistantMessage(
-            AssistantMessageRequest(
-                conversationId = request.conversationId,
-                message = request.userMessage,
-                toolResults = request.toolResults.map { outcome ->
-                    ToolResultDto(
-                        callId = outcome.callId,
-                        tool = outcome.toolName,
-                        ok = outcome.ok,
-                        summary = outcome.summary,
-                        data = outcome.data,
-                        verified = outcome.verified,
-                    )
-                },
-                tools = ToolSchema.toJson(request.availableTools),
-                screenContext = request.screenContext,
-                memoryContext = request.memoryContext,
-                conversationContext = request.conversationContext,
-                language = request.languageTag,
-                tier = request.tier.name.lowercase(),
-                step = request.stepIndex,
-            ),
+        Result.success(decisionOf(api.assistantMessage(requestFor(request))))
+    } catch (error: IOException) {
+        logger.warn(TAG, "Assistant request failed", error)
+        Result.failure(AssistantGatewayFailure.Unreachable(error))
+    } catch (error: retrofit2.HttpException) {
+        logger.warn(TAG, "Assistant request rejected: ${error.code()}", error)
+        Result.failure(failureFor(error.code()))
+    }
+
+    /**
+     * The same turn over an event stream, reporting each piece of prose through
+     * [onText] as it arrives.
+     *
+     * The decision still comes from the final "done" event, so nothing acts on a
+     * half-written answer; only the speaking starts early. A stream that ends
+     * without one — a dropped connection mid-answer — is a failure, not a
+     * partial success.
+     */
+    override suspend fun decideStreaming(
+        request: AgentTurnRequest,
+        onText: (String) -> Unit,
+    ): Result<AgentDecision> = try {
+        var finished: AssistantMessageResponse? = null
+        var failure: AssistantGatewayFailure? = null
+
+        withContext(Dispatchers.IO) {
+            ServerSentEvents.read(api.assistantMessageStream(requestFor(request))) { name, data ->
+                when (name) {
+                    "text" -> onText(json.decodeFromString<TextDelta>(data).delta)
+                    "done" -> finished = json.decodeFromString<AssistantMessageResponse>(data)
+                    "error" -> failure = failureForCode(json.decodeFromString<StreamError>(data).code)
+                    else -> Unit
+                }
+            }
+        }
+
+        val response = finished
+        when {
+            failure != null -> Result.failure(failure!!)
+            response != null -> Result.success(decisionOf(response))
+            else -> Result.failure(
+                AssistantGatewayFailure.Unreachable(IOException("the stream ended without an answer")),
+            )
+        }
+    } catch (error: IOException) {
+        logger.warn(TAG, "Assistant stream failed", error)
+        Result.failure(AssistantGatewayFailure.Unreachable(error))
+    } catch (error: retrofit2.HttpException) {
+        logger.warn(TAG, "Assistant stream rejected: ${error.code()}", error)
+        Result.failure(failureFor(error.code()))
+    }
+
+    private fun requestFor(request: AgentTurnRequest): AssistantMessageRequest =
+        AssistantMessageRequest(
+            conversationId = request.conversationId,
+            message = request.userMessage,
+            toolResults = request.toolResults.map { outcome ->
+                ToolResultDto(
+                    callId = outcome.callId,
+                    tool = outcome.toolName,
+                    ok = outcome.ok,
+                    summary = outcome.summary,
+                    data = outcome.data,
+                    verified = outcome.verified,
+                )
+            },
+            tools = ToolSchema.toJson(request.availableTools),
+            screenContext = request.screenContext,
+            memoryContext = request.memoryContext,
+            conversationContext = request.conversationContext,
+            language = request.languageTag,
+            tier = request.tier.name.lowercase(),
+            step = request.stepIndex,
         )
 
-        val decision = when (response.type) {
+    private fun decisionOf(response: AssistantMessageResponse): AgentDecision =
+        when (response.type) {
             "tool_calls" -> AgentDecision.CallTools(
                 response.toolCalls.map { dto -> ToolCall(dto.id, dto.name, dto.arguments) },
             )
@@ -63,14 +122,6 @@ class BackendAssistantGateway(
 
             else -> AgentDecision.Respond(response.text.orEmpty())
         }
-        Result.success(decision)
-    } catch (error: IOException) {
-        logger.warn(TAG, "Assistant request failed", error)
-        Result.failure(AssistantGatewayFailure.Unreachable(error))
-    } catch (error: retrofit2.HttpException) {
-        logger.warn(TAG, "Assistant request rejected: ${error.code()}", error)
-        Result.failure(failureFor(error.code()))
-    }
 
     /**
      * The status codes this backend actually returns, named. Anything else is
@@ -83,7 +134,15 @@ class BackendAssistantGateway(
         else -> AssistantGatewayFailure.ServerError(code)
     }
 
+    /** The backend's own error codes, for failures that arrive mid-stream. */
+    private fun failureForCode(code: String): AssistantGatewayFailure = when (code) {
+        "provider_unavailable" -> AssistantGatewayFailure.AiUnavailable()
+        else -> AssistantGatewayFailure.ServerError(500)
+    }
+
     private companion object {
         const val TAG = "AssistantGateway"
+
+        val json = Json { ignoreUnknownKeys = true }
     }
 }

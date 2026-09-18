@@ -18,6 +18,14 @@ type Provider interface {
 	Chat(ctx context.Context, request ChatRequest) (ChatResponse, error)
 }
 
+// StreamingProvider is a Provider that can deliver an answer while it is still
+// being written. The assistant uses it when it has one, so the device can start
+// speaking the first sentence instead of waiting for the last.
+type StreamingProvider interface {
+	Provider
+	ChatStream(ctx context.Context, request ChatRequest, onText func(string)) (ChatResponse, error)
+}
+
 // AnthropicClient speaks the Messages API through the official SDK and presents
 // the same request and response shapes as the OpenAI-compatible client.
 //
@@ -43,6 +51,47 @@ func (c *AnthropicClient) Chat(ctx context.Context, request ChatRequest) (ChatRe
 		return ChatResponse{}, ErrProviderUnavailable
 	}
 
+	message, err := c.client.Messages.New(ctx, c.params(request))
+	if err != nil {
+		return ChatResponse{}, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
+	}
+	return anthropicResponse(message), nil
+}
+
+// ChatStream sends the same request and reports the prose as it arrives.
+//
+// The accumulated message is the same object a non-streaming call returns, so
+// tool calls and the token counts come out identical — only the waiting is
+// different.
+func (c *AnthropicClient) ChatStream(
+	ctx context.Context,
+	request ChatRequest,
+	onText func(string),
+) (ChatResponse, error) {
+	if !c.hasKey {
+		return ChatResponse{}, ErrProviderUnavailable
+	}
+
+	stream := c.client.Messages.NewStreaming(ctx, c.params(request))
+	accumulated := anthropic.Message{}
+	for stream.Next() {
+		event := stream.Current()
+		if err := accumulated.Accumulate(event); err != nil {
+			return ChatResponse{}, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
+		}
+		if event.Type == "content_block_delta" && onText != nil {
+			if text := event.Delta.Text; text != "" {
+				onText(text)
+			}
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return ChatResponse{}, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
+	}
+	return anthropicResponse(&accumulated), nil
+}
+
+func (c *AnthropicClient) params(request ChatRequest) anthropic.MessageNewParams {
 	system, messages := splitSystem(request.Messages)
 	params := anthropic.MessageNewParams{
 		Model:     anthropic.Model(request.Model),
@@ -67,12 +116,7 @@ func (c *AnthropicClient) Chat(ctx context.Context, request ChatRequest) (ChatRe
 	if tools := anthropicTools(request.Tools); len(tools) > 0 {
 		params.Tools = tools
 	}
-
-	message, err := c.client.Messages.New(ctx, params)
-	if err != nil {
-		return ChatResponse{}, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
-	}
-	return anthropicResponse(message), nil
+	return params
 }
 
 // splitSystem lifts the system turns out of the message list, because the
