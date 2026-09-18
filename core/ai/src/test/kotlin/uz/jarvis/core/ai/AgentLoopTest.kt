@@ -413,8 +413,13 @@ class AgentLoopTest {
         // through.
         val tool = FakeTool(openAppSpec, ToolResult.Success("did it"))
         val steps = 10
+        // Ten different steps, because that is what a long request is. Ten
+        // identical ones would be a loop, and the loop guard now stops those on
+        // the third — see `a call that has changed nothing twice is refused`.
         val decisions = MutableList<AgentDecision>(steps) {
-            AgentDecision.CallTools(listOf(ToolCall("$it", "open_app", buildJsonObject { put("app_name", "x") })))
+            AgentDecision.CallTools(
+                listOf(ToolCall("$it", "open_app", buildJsonObject { put("app_name", "app$it") })),
+            )
         }
         decisions += AgentDecision.Respond("Отправил.")
         val (loop, _) = loop(
@@ -528,6 +533,53 @@ class AgentLoopTest {
 
         assertEquals(AgentStopReason.OFFLINE, outcome.stopReason)
         assertTrue(gateway.requests.isEmpty())
+    }
+
+    @Test
+    fun `a call that has changed nothing twice is refused`() = runTest {
+        /*
+         * A whole request once went on tapping one tab: tap, read, tap, read,
+         * twenty times, with the chat it was looking for listed on every screen
+         * it read back. The model cannot tell that from the screen — every
+         * attempt looks like the first — so the loop says it.
+         */
+        val tool = FakeTool(
+            ToolSpec(
+                name = "click_element",
+                description = "Tap",
+                parameters = listOf(ToolParameter("text", ParameterType.STRING, "label")),
+            ),
+            ToolResult.Success("Tapped"),
+        )
+        val decisions = MutableList<AgentDecision>(5) {
+            AgentDecision.CallTools(
+                listOf(ToolCall("$it", "click_element", buildJsonObject { put("text", "Чаты") })),
+            )
+        }
+        decisions += AgentDecision.Respond("Готово.")
+        val (loop, _) = loop(tools = listOf(tool), decisions = decisions)
+
+        loop.handle(request("открой чат")).toList()
+
+        // Twice, and then never again however often it is asked for.
+        assertEquals(2, tool.calls.size)
+    }
+
+    @Test
+    fun `reading the screen again is not a loop`() = runTest {
+        // Every action is followed by a look, so read_screen with no arguments
+        // comes round as often as there are steps. Refusing it would stop the
+        // agent seeing what it just did.
+        val tool = FakeTool(ToolSpec(name = "read_screen", description = "Read", readOnly = true))
+        val decisions = MutableList<AgentDecision>(5) {
+            AgentDecision.CallTools(listOf(ToolCall("$it", "read_screen", JsonObject(emptyMap()))))
+        }
+        decisions += AgentDecision.Respond("Вижу.")
+        val (loop, _) = loop(tools = listOf(tool), decisions = decisions)
+
+        loop.handle(request("что на экране")).toList()
+
+        assertEquals(5, tool.calls.size)
     }
 
     @Test

@@ -85,13 +85,13 @@ class AgentLoop(
         val executions = mutableListOf<ToolExecutionRecord>()
 
         /*
-         * How many times each exact call has been made this turn.
+         * The calls made this turn, in order, for spotting a loop.
          *
          * Kept here rather than derived from [executions] because the record
          * holds arguments after redaction, and two different messages redact to
          * the same thing — which would read as a repeat when it is the opposite.
          */
-        val seen = mutableMapOf<String, Int>()
+        val seen = mutableListOf<String>()
         var confirmedOutcome: ToolOutcomeMessage? = null
 
         if (pending != null) {
@@ -527,7 +527,7 @@ class AgentLoop(
         call: ToolCall,
         confirmed: Boolean,
         executions: MutableList<ToolExecutionRecord>,
-        seen: MutableMap<String, Int>,
+        seen: MutableList<String>,
     ): ToolExecutionRecord {
         repeatedCall(call, seen)?.let { refusal ->
             executions += refusal
@@ -552,11 +552,19 @@ class AgentLoop(
      */
     private fun repeatedCall(
         call: ToolCall,
-        seen: MutableMap<String, Int>,
+        seen: MutableList<String>,
     ): ToolExecutionRecord? {
         val signature = "${call.name}(${call.arguments})"
-        val already = seen[signature] ?: 0
-        seen[signature] = already + 1
+        val recent = seen.takeLast(RECENT_CALLS)
+        seen += signature
+
+        // Reading the screen again is not a loop, it is the job: every action is
+        // followed by a look, so read_screen with no arguments comes round as
+        // often as there are steps. Only something that changes the device can
+        // be stuck.
+        if (registry[call.name]?.spec?.readOnly == true) return null
+
+        val already = recent.count { it == signature }
         if (already < MAX_IDENTICAL_CALLS) return null
 
         logger.warn(TAG, "Refusing a ${call.name} call repeated $already times")
@@ -626,6 +634,15 @@ class AgentLoop(
          * looking for sat on the screen it kept re-reading.
          */
         private const val MAX_IDENTICAL_CALLS = 2
+
+        /**
+         * How far back a repeat still counts.
+         *
+         * Long enough to catch tap-read-tap-read going nowhere, short enough
+         * that coming back to the same button later in a long request — which
+         * is ordinary — is not mistaken for it.
+         */
+        private const val RECENT_CALLS = 6
 
         /**
          * How many plan-act-observe rounds one request gets.
