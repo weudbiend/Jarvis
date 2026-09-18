@@ -29,6 +29,15 @@ class AccessibilityController(
     private val appLabelResolver: (String) -> String? = { null },
     private val logger: Logger = NoOpLogger,
     private val clock: Clock = Clock.SYSTEM,
+    /**
+     * JARVIS's own package, so that the agent never reads JARVIS.
+     *
+     * The answer panel is drawn over the app the user is looking at, and it is
+     * a window like any other — without this the tree that comes back is the
+     * panel's own text field and buttons instead of the app underneath it.
+     * See [ForegroundWindow].
+     */
+    private val selfPackage: String? = null,
 ) : UiObserver {
 
     private val index = UiElementIndex()
@@ -74,33 +83,64 @@ class AccessibilityController(
      * So it is asked more than once, and when it still will not answer the
      * service's window list is used instead. The list is the more reliable
      * source of the two; it is only second here because it costs more to walk.
+     *
+     * Neither source is trusted when it points at JARVIS. The answer panel sits
+     * over the app the user is looking at and takes the active window with it
+     * when the user touches its text field, so "the active window" is us and
+     * the screen the request is about is the one behind. [ForegroundWindow] picks
+     * somebody else's window wherever there is one.
      */
     private suspend fun readableRoot(active: AccessibilityService): AccessibilityNodeInfo? {
         repeat(ROOT_ATTEMPTS) { attempt ->
-            active.rootInActiveWindow?.let { return it }
-            rootFromWindows(active)?.let { return it }
+            readableRootNow(active)?.let { return it }
             if (attempt < ROOT_ATTEMPTS - 1) delay(ROOT_RETRY_MILLIS)
         }
         return null
     }
 
     /**
-     * The root of the focused window, or of the frontmost application window.
+     * One look at the screen, without waiting for an app that may be starting.
+     */
+    private fun readableRootNow(active: AccessibilityService): AccessibilityNodeInfo? {
+        active.rootInActiveWindow?.takeIf { !isOurs(it) }?.let { return it }
+        return rootFromWindows(active)
+    }
+
+    /**
+     * The root of the frontmost window that is not ours, or of our own app when
+     * that is genuinely the screen.
      *
-     * Vendor builds keep overlays, the status bar and the navigation bar in this
-     * list, and any of them can hold focus for a moment. An application window
-     * is what the agent is trying to look at, so that is preferred over whatever
-     * happens to be focused when nothing else is available.
+     * The distinction matters. Our activity being the only application window
+     * means the user is in JARVIS and that is the screen — read it. Only our
+     * *panel* being there means the app we just launched has not drawn yet, and
+     * the honest answer is "nothing to read yet" so that the caller waits
+     * instead of describing our own buttons back to the user.
      */
     private fun rootFromWindows(active: AccessibilityService): AccessibilityNodeInfo? {
         val windows = runCatching { active.windows }.getOrNull().orEmpty()
         if (windows.isEmpty()) return null
 
-        val applications = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-        return applications.firstOrNull { it.isFocused }?.root
-            ?: applications.firstOrNull()?.root
-            ?: windows.firstOrNull { it.isFocused }?.root
+        // The root is fetched once per window because the package name lives on
+        // it and not on the window, and because it is what we return.
+        val roots = windows.map { window -> runCatching { window.root }.getOrNull() }
+        val candidates = windows.mapIndexed { position, window ->
+            ForegroundWindow.Candidate(
+                index = position,
+                isApplication = window.type == AccessibilityWindowInfo.TYPE_APPLICATION,
+                isActive = window.isActive,
+                isFocused = window.isFocused,
+                packageName = roots[position]?.packageName?.toString(),
+            )
+        }
+
+        val chosen = ForegroundWindow.choose(candidates, selfPackage)
+            ?: ForegroundWindow.ownApplication(candidates, selfPackage)
+            ?: return null
+        return roots[chosen.index]
     }
+
+    private fun isOurs(node: AccessibilityNodeInfo): Boolean =
+        selfPackage != null && node.packageName?.toString() == selfPackage
 
     override suspend fun awaitScreenChange(timeoutMillis: Long): Boolean {
         if (!isConnected) return false
@@ -265,7 +305,7 @@ class AccessibilityController(
     /** Scrolls the nearest scrollable container. */
     fun scroll(direction: ScrollDirection): Boolean {
         val active = service ?: return false
-        val root = active.rootInActiveWindow ?: rootFromWindows(active) ?: return false
+        val root = readableRootNow(active) ?: return false
         val scrollable = findScrollable(root) ?: return false
         val action = when (direction) {
             ScrollDirection.DOWN, ScrollDirection.RIGHT -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD

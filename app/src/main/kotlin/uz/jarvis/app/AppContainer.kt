@@ -30,6 +30,9 @@ import uz.jarvis.core.ai.ScreenVerifier
 import uz.jarvis.core.audio.AndroidSpeechRecognizer
 import uz.jarvis.core.audio.AndroidTextToSpeech
 import uz.jarvis.core.audio.ContinuousWakeWordDetector
+import uz.jarvis.core.audio.OfflineWakeWordDetector
+import uz.jarvis.core.audio.PreferOfflineWakeWordDetector
+import uz.jarvis.core.audio.WakeWordModelStore
 import uz.jarvis.core.common.DefaultDispatcherProvider
 import uz.jarvis.core.common.RingBufferLogger
 import uz.jarvis.core.device.AndroidAppResolver
@@ -172,6 +175,9 @@ class AppContainer(private val context: Context) {
     val accessibilityController = AccessibilityController(
         appLabelResolver = appResolver::labelFor,
         logger = logger,
+        // So that the agent reads the app the user is looking at and not the
+        // panel JARVIS answers in. See ForegroundWindow.
+        selfPackage = context.packageName,
     )
 
     private val screenCapture = ScreenCapture(context.cacheDir)
@@ -269,11 +275,36 @@ class AppContainer(private val context: Context) {
 
     val textToSpeech = AndroidTextToSpeech(context)
 
-    private val wakeWordDetector = ContinuousWakeWordDetector(
-        context = context,
-        recognizer = speechRecognizer,
-        wakeWordProvider = { settingsState.value.voice.wakeWord },
-        languageTagProvider = { settingsState.value.language.tag },
+    /** Where the offline wake-word model lives once it has been downloaded. */
+    val wakeWordModelStore = WakeWordModelStore(context, logger)
+
+    /**
+     * The wake word, silent where it can be.
+     *
+     * [OfflineWakeWordDetector] hears the name on the phone itself and never
+     * starts the platform recogniser, which is what was playing a chime every
+     * couple of seconds for as long as the wake word was switched on. It needs a
+     * speech model that is downloaded rather than shipped, so
+     * [ContinuousWakeWordDetector] stays as the fallback that works from the
+     * first launch — and the wrapper fetches the model in the background and
+     * switches over the moment it lands.
+     */
+    private val wakeWordDetector = PreferOfflineWakeWordDetector(
+        offline = OfflineWakeWordDetector(
+            context = context,
+            modelStore = wakeWordModelStore,
+            wakeWordProvider = { settingsState.value.voice.wakeWord },
+            languageTagProvider = { settingsState.value.language.tag },
+            logger = logger,
+        ),
+        fallback = ContinuousWakeWordDetector(
+            context = context,
+            recognizer = speechRecognizer,
+            wakeWordProvider = { settingsState.value.voice.wakeWord },
+            languageTagProvider = { settingsState.value.language.tag },
+            logger = logger,
+        ),
+        modelStore = wakeWordModelStore,
         logger = logger,
     )
 
@@ -318,6 +349,18 @@ class AppContainer(private val context: Context) {
         sdkInt = android.os.Build.VERSION.SDK_INT,
         deviceManufacturer = android.os.Build.MANUFACTURER,
         deviceModel = android.os.Build.MODEL,
+        wakeWordStatus = {
+            when (val status = wakeWordModelStore.status.value) {
+                is WakeWordModelStore.Status.Ready ->
+                    "silent, model ${status.model.name}"
+                is WakeWordModelStore.Status.Downloading ->
+                    "downloading ${status.model.name} ${status.percent}%"
+                is WakeWordModelStore.Status.Failed ->
+                    "platform recogniser; ${status.model.name} failed: ${status.reason}"
+                WakeWordModelStore.Status.Absent ->
+                    "platform recogniser; no model asked for yet"
+            }
+        },
     )
 
     /**

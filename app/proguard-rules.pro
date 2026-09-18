@@ -19,3 +19,13 @@
 -dontwarn okhttp3.**
 -dontwarn retrofit2.**
 -keepattributes Signature, Exceptions
+
+# The offline wake word calls a native speech library through JNA, and JNA finds
+# its own classes and structures by name at runtime. Renaming them turns the
+# wake word into an UnsatisfiedLinkError in a release build only, which is the
+# worst place to find out.
+-keep class com.sun.jna.** { *; }
+-keep class * extends com.sun.jna.** { *; }
+-keep class org.vosk.** { *; }
+-dontwarn java.awt.**
+-dontwarn javax.swing.**

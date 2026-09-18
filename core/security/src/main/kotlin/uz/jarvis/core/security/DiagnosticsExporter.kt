@@ -18,6 +18,15 @@ class DiagnosticsExporter(
     private val sdkInt: Int,
     private val deviceManufacturer: String,
     private val deviceModel: String,
+    /**
+     * One line about the wake word, supplied by whoever knows.
+     *
+     * Whether the wake word is listening silently or is still on the platform
+     * recogniser is the difference between a phone that is quiet and a phone
+     * that chimes all day, and it is invisible from the outside — so it belongs
+     * in the report the user sends when the phone is still chiming.
+     */
+    private val wakeWordStatus: () -> String = { "unknown" },
 ) {
 
     fun export(
@@ -33,6 +42,10 @@ class DiagnosticsExporter(
         permissions.forEach { status ->
             appendLine("${status.capability.displayName}: ${status.state.name.lowercase()}")
         }
+        appendLine()
+
+        appendLine("[wake word]")
+        appendLine(wakeWordStatus())
         appendLine()
 
         appendLine("[recent tools]")

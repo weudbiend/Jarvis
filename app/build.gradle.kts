@@ -67,6 +67,19 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        /*
+         * Which processors the APK carries native code for.
+         *
+         * The offline wake word (core:audio) brings a native speech library with
+         * a build for four architectures, two of which no phone sold this decade
+         * uses. Shipping all four would put around twelve megabytes of x86 into
+         * an APK installed on ARM phones. Emulators are x86; a developer who
+         * needs one can drop this block.
+         */
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
         // The APK carries only the backend URL. AI provider keys live on the
         // server and never in the APK (README §30).
         buildConfigField(

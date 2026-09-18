@@ -8,9 +8,11 @@ import android.provider.Settings
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -40,6 +42,14 @@ class AssistantOverlay(private val context: Context) {
     private var transcript: TextView? = null
     private var input: EditText? = null
 
+    /**
+     * Whether the panel currently holds the keyboard.
+     *
+     * It starts out not holding it, and that is the important part — see
+     * [layoutParams].
+     */
+    private var focusable = false
+
     /** Whether the system will let us draw at all. */
     val isPermitted: Boolean
         get() = Settings.canDrawOverlays(context)
@@ -63,7 +73,8 @@ class AssistantOverlay(private val context: Context) {
         if (!isPermitted) return
 
         val view = buildView(onSubmit, onMicrophone, onDismiss)
-        runCatching { manager.addView(view, layoutParams()) }
+        focusable = false
+        runCatching { manager.addView(view, layoutParams(focusable = false)) }
             .onSuccess { root = view }
     }
 
@@ -86,6 +97,7 @@ class AssistantOverlay(private val context: Context) {
         status = null
         transcript = null
         input = null
+        focusable = false
         runCatching { windowManager?.removeView(view) }
     }
 
@@ -118,10 +130,17 @@ class AssistantOverlay(private val context: Context) {
                 if (actionId == EditorInfo.IME_ACTION_SEND) {
                     text.toString().trim().takeIf { it.isNotEmpty() }?.let(onSubmit)
                     setText("")
+                    releaseFocus()
                     true
                 } else {
                     false
                 }
+            }
+            // The window cannot be focused until something asks for it, and the
+            // touch that lands here is that something.
+            setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) takeFocus()
+                false
             }
         }
 
@@ -130,7 +149,10 @@ class AssistantOverlay(private val context: Context) {
             addView(
                 Button(context).apply {
                     text = MIC_LABEL
-                    setOnClickListener { onMicrophone() }
+                    setOnClickListener {
+                        releaseFocus()
+                        onMicrophone()
+                    }
                 },
             )
             addView(
@@ -160,11 +182,22 @@ class AssistantOverlay(private val context: Context) {
     }
 
     /**
-     * A window at the bottom of the screen that does not steal focus from the
-     * app behind it — until the user taps the field, which is what
-     * FLAG_ALT_FOCUSABLE_IM leaves possible.
+     * A window at the bottom of the screen that takes the keyboard only while
+     * the user is typing in it.
+     *
+     * FLAG_NOT_FOCUSABLE is what makes the panel safe to show over somebody
+     * else's app. Without it the panel is the focused, active window the whole
+     * time it is up — so `rootInActiveWindow` is the panel, `read_screen` comes
+     * back with our own microphone and close buttons, and the agent looks for
+     * Telegram's message field in JARVIS's own interface. It also takes the
+     * keyboard away from the app underneath, which breaks typing there even when
+     * nobody is typing here.
+     *
+     * The flag is dropped for as long as the user is in the text field
+     * ([takeFocus]) and put back afterwards ([releaseFocus]), because a window
+     * that never takes focus can never be typed into.
      */
-    private fun layoutParams() = WindowManager.LayoutParams(
+    private fun layoutParams(focusable: Boolean) = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -173,12 +206,51 @@ class AssistantOverlay(private val context: Context) {
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
         },
-        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        if (focusable) {
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        },
         android.graphics.PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.BOTTOM
         y = dp(24)
     }
+
+    /**
+     * Lets the panel hold the keyboard, because the user has touched the field.
+     *
+     * Touch still reaches a window that cannot take focus, which is what makes
+     * this possible: the tap arrives, the window is re-added focusable, and the
+     * field then asks for the keyboard itself.
+     */
+    private fun takeFocus() {
+        val view = root ?: return
+        val editor = input ?: return
+        if (focusable) return
+        focusable = true
+        runCatching { windowManager?.updateViewLayout(view, layoutParams(focusable = true)) }
+        view.post {
+            editor.requestFocus()
+            runCatching { inputMethods()?.showSoftInput(editor, 0) }
+        }
+    }
+
+    /** Hands the keyboard back to the app underneath. */
+    private fun releaseFocus() {
+        val view = root ?: return
+        if (!focusable) return
+        focusable = false
+        input?.let { editor ->
+            runCatching { inputMethods()?.hideSoftInputFromWindow(editor.windowToken, 0) }
+            editor.clearFocus()
+        }
+        runCatching { windowManager?.updateViewLayout(view, layoutParams(focusable = false)) }
+    }
+
+    private fun inputMethods(): InputMethodManager? =
+        context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
 
     private fun dp(value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
