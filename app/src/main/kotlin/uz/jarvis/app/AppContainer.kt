@@ -45,6 +45,7 @@ import uz.jarvis.core.device.tools.OpenUrlTool
 import uz.jarvis.core.device.tools.SearchContactsTool
 import uz.jarvis.core.device.tools.SendSmsTool
 import uz.jarvis.core.device.tools.SetVolumeTool
+import uz.jarvis.core.device.tools.ShareToAppTool
 import uz.jarvis.core.device.tools.ToggleFlashlightTool
 import uz.jarvis.core.memory.ShortTermMemory
 import uz.jarvis.core.notifications.JarvisNotificationListenerService
@@ -201,6 +202,7 @@ class AppContainer(private val context: Context) {
             TakeScreenshotTool(screenCapture, screenAnalyzer),
             // Apps (README §16)
             OpenAppTool(appResolver, deviceController),
+            ShareToAppTool(appResolver, deviceController),
             CloseAppTool(deviceController),
             OpenUrlTool(deviceController),
             // Device (README §50)

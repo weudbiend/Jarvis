@@ -4,6 +4,58 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — speech that is not JARVIS, and a launch it waits for
+
+**Why:** two reports after the server finally caught up. Selecting JARVIS as the
+phone's speech recognition service made it completely deaf. And "open Telegram
+and send a message to the group pablo" opened Telegram and then stopped, saying
+the app had closed again.
+
+### Fixed
+
+- **JARVIS could be made to listen to itself.** It declares a `RecognitionService`,
+  because a `VoiceInteractionService` must name one — and declaring it also puts
+  JARVIS in the system list a user picks their recogniser from. Both the app and
+  that service resolved a recogniser with `createSpeechRecognizer(context)`,
+  which binds to whatever the system has selected. With JARVIS selected, the app
+  bound to JARVIS's own service, which delegated by asking for the default
+  again, straight back to itself. A delegation loop does not fail — it simply
+  never answers, so speech stopped working completely with nothing in the logs.
+  Both sides now resolve a service by name, from services belonging to other
+  apps, and report honestly when the phone has none.
+- **An app that was still starting was called a failure.** `ScreenVerifier`
+  looked once, 1.2 seconds after the launch. A cold start of a large app on a
+  loaded phone takes several seconds, so the check found JARVIS still in front
+  and reported that the app had not opened — and the model, with nothing else to
+  go on, abandoned requests it was one step into. It now watches until the app
+  arrives or eight seconds pass, returning the moment the foreground changes, so
+  a fast launch is still confirmed fast.
+
+### Added
+
+- **`share_to_app`**, for sending text or a link through a messenger. Driving an
+  app's own interface is nine steps that depend on one app's layout and cannot
+  carry a link as a link; the share intent is the one thing every messenger
+  implements identically. The app opens with the content attached and asks which
+  chat, which is also the safest confirmation available for something leaving
+  the device — nothing reaches anyone until the user taps a chat. The prompt
+  explains when to prefer each route.
+
+### Not done
+
+- Photos, videos and files are not shareable yet. That needs a media permission
+  this app has never declared, a capability in the permission centre and its
+  copy in three languages — worth doing properly rather than half-blind, and
+  next after these land.
+
+### Tested
+
+- `go test ./...` green; 78 Kotlin tests across the pure-JVM modules, one new:
+  an app that only reaches the foreground on the third look is waited for rather
+  than declared missing.
+- The Android modules are not compiled here (this environment's network policy
+  blocks `dl.google.com`); CI builds them.
+
 ## Unreleased — update from the repository, not from the clone's opinion of it
 
 **Why:** `jarvis-update` reported `✓ updated to 57eb347` twice in a row, half an

@@ -1,5 +1,6 @@
 package uz.jarvis.core.ai
 
+import uz.jarvis.core.common.Clock
 import uz.jarvis.domain.ui.UiObserver
 import uz.jarvis.domain.ui.UiSnapshot
 
@@ -12,14 +13,13 @@ import uz.jarvis.domain.ui.UiSnapshot
  * [uz.jarvis.domain.tool.VerificationPolicy.OBSERVE_SCREEN] policy reports
  * `verified = false` on purpose — that is what "ask the screen instead" means.
  * The conjunction was therefore false for every action JARVIS can take, so the
- * model was told that nothing it did had worked, and said so: "Telegram opened,
- * but I can't confirm it worked correctly." The rule against fabricating
- * success had turned into a rule against ever reporting it.
+ * model was told that nothing it did had worked.
  *
- * Verifying means looking. After the screen settles, the foreground window
- * either belongs to the app the action targeted or it does not, and the
- * observer knows which. The verdict carries the reason with it, so the model
- * can say what it sees instead of hedging.
+ * Verifying means looking, and looking means waiting long enough to see.
+ * Launching an app is not instant: a cold start on a busy phone takes several
+ * seconds, and a verifier that glanced once after a second concluded the app had
+ * not opened while it was still opening. The model believed it — reasonably, it
+ * has nothing else to go on — and abandoned requests it was one step into.
  */
 class ScreenVerifier(
     private val uiObserver: UiObserver,
@@ -32,15 +32,20 @@ class ScreenVerifier(
      * being told Telegram is open.
      */
     private val selfPackage: String? = null,
+    private val clock: Clock = Clock.SYSTEM,
+    /** How long a tap or a swipe gets to move the screen. */
     private val settleMillis: Long = DEFAULT_SETTLE_MILLIS,
+    /** How long an app gets to reach the foreground before it counts as failed. */
+    private val appearMillis: Long = DEFAULT_APPEAR_MILLIS,
 ) {
 
     /**
      * @param verified true only when the screen shows the effect. Never true on
      *   a guess — an unreadable screen is unverified, not verified.
      * @param evidence what was actually seen, phrased for the model. Always set,
-     *   including on success: "Telegram is in the foreground" is the difference
-     *   between an answer and a hedge.
+     *   including on success: "Telegram is in the foreground" is something the
+     *   model can tell the user, and a bare verified=false is something it can
+     *   only hedge about.
      */
     data class Verdict(
         val verified: Boolean,
@@ -62,34 +67,58 @@ class ScreenVerifier(
                 evidence = "the accessibility service is off, so the screen cannot be checked",
             )
         }
+        return if (expectedPackage.isNullOrBlank()) {
+            verifyScreenMoved()
+        } else {
+            awaitForeground(expectedPackage)
+        }
+    }
 
+    /** A tap or a swipe has no target package: a screen that moved is the evidence. */
+    private suspend fun verifyScreenMoved(): Verdict {
         val changed = uiObserver.awaitScreenChange(settleMillis)
         val snapshot = uiObserver.snapshot()
-        val foreground = snapshot.packageName
-        val shown = snapshot.appLabel ?: foreground
+        val shown = snapshot.appLabel ?: snapshot.packageName
+        return when {
+            changed -> Verdict(true, "the screen changed, now showing ${shown ?: "an unnamed window"}", snapshot)
+            snapshot.empty -> Verdict(false, "the screen has no readable content", snapshot)
+            else -> Verdict(false, "the screen did not change, still showing ${shown ?: "the same window"}", snapshot)
+        }
+    }
 
-        if (expectedPackage.isNullOrBlank()) {
-            // A tap or a swipe has no target package: a screen that moved is all
-            // the evidence there is, and it is enough to act on.
-            return when {
-                changed -> Verdict(true, "the screen changed, now showing ${shown ?: "an unnamed window"}", snapshot)
-                snapshot.empty -> Verdict(false, "the screen has no readable content", snapshot)
-                else -> Verdict(false, "the screen did not change, still showing ${shown ?: "the same window"}", snapshot)
+    /**
+     * Watches until [expected] is in front, or until it has had long enough.
+     *
+     * Polling rather than a single look, because an app that is still starting
+     * is indistinguishable from one that failed to start if you only check once.
+     * Each wait returns early when the foreground changes, so a fast launch is
+     * confirmed as fast as it happens and a slow one is not called a failure.
+     */
+    private suspend fun awaitForeground(expected: String): Verdict {
+        val deadline = clock.nowEpochMillis() + appearMillis
+        var snapshot = uiObserver.snapshot()
+
+        while (true) {
+            val foreground = snapshot.packageName
+            if (foreground != null && samePackage(foreground, expected)) {
+                return Verdict(true, "${snapshot.appLabel ?: expected} is in the foreground", snapshot)
             }
+            if (clock.nowEpochMillis() >= deadline) break
+            uiObserver.awaitScreenChange(settleMillis)
+            snapshot = uiObserver.snapshot()
         }
 
+        val foreground = snapshot.packageName
+        val shown = snapshot.appLabel ?: foreground
         return when {
             foreground == null ->
                 Verdict(false, "the foreground app could not be read", snapshot)
 
-            samePackage(foreground, expectedPackage) ->
-                Verdict(true, "${shown ?: expectedPackage} is in the foreground", snapshot)
-
             selfPackage != null && samePackage(foreground, selfPackage) ->
-                Verdict(false, "JARVIS's own window is in front, so the app did not stay open", snapshot)
+                Verdict(false, "JARVIS's own window is in front, so the app did not open", snapshot)
 
             else ->
-                Verdict(false, "the foreground app is ${shown ?: foreground}, not $expectedPackage", snapshot)
+                Verdict(false, "the foreground app is ${shown ?: foreground}, not $expected", snapshot)
         }
     }
 
@@ -111,5 +140,14 @@ class ScreenVerifier(
     companion object {
         /** How long to let an animation finish before believing the screen. */
         const val DEFAULT_SETTLE_MILLIS = 1_200L
+
+        /**
+         * How long an app may take to reach the foreground.
+         *
+         * A cold start of a large app on a mid-range phone under load is several
+         * seconds. The old limit was one glance after 1.2s, which called those
+         * launches failures and stopped multi-step requests at the first step.
+         */
+        const val DEFAULT_APPEAR_MILLIS = 8_000L
     }
 }

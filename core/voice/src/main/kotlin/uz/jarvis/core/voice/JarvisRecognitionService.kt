@@ -5,14 +5,21 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.os.Bundle
+import uz.jarvis.core.audio.RecognitionServices
 
 /**
  * A `VoiceInteractionService` must name a recognition service, so JARVIS ships
- * one that delegates to the device's default recogniser.
+ * one that delegates to a recogniser on the device.
  *
- * JARVIS does not try to be the system's speech recogniser — that is a separate
- * setting (`voice_recognition_service`) that this app never claims — so the
- * delegate below resolves to the platform recogniser, not back to this class.
+ * It used to delegate through `createSpeechRecognizer(context)`, on the
+ * reasoning that JARVIS never claims the system's `voice_recognition_service`
+ * setting. It does not claim it — but declaring this service puts JARVIS in the
+ * list the user picks that setting from, and a user who picks it turns that call
+ * into a bind straight back to this class. Speech then stopped working
+ * completely, with no error anywhere: a delegation loop does not fail, it just
+ * never answers.
+ *
+ * So the delegate is resolved by name, from services that are not ours.
  */
 class JarvisRecognitionService : RecognitionService() {
 
@@ -20,11 +27,12 @@ class JarvisRecognitionService : RecognitionService() {
 
     override fun onStartListening(recognizerIntent: Intent?, callback: Callback?) {
         val listener = callback ?: return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        val engine = RecognitionServices.external(this)
+        if (engine == null || !SpeechRecognizer.isRecognitionAvailable(this)) {
             listener.error(SpeechRecognizer.ERROR_CLIENT)
             return
         }
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { delegate = it }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this, engine).also { delegate = it }
         recognizer.setRecognitionListener(DelegatingListener(listener))
         recognizer.startListening(
             recognizerIntent ?: Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH),

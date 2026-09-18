@@ -29,6 +29,32 @@ class ScreenVerifierTest {
         override suspend fun awaitScreenChange(timeoutMillis: Long) = changed
     }
 
+    /** Shows JARVIS until the nth snapshot, then the launched app. */
+    private class SlowToStart(
+        private val appearsOnLook: Int,
+        private val packageName: String,
+        private val appLabel: String,
+    ) : UiObserver {
+        var looks = 0
+            private set
+
+        override val isConnected = true
+
+        override suspend fun snapshot(): UiSnapshot {
+            looks++
+            val started = looks >= appearsOnLook
+            return UiSnapshot(
+                packageName = if (started) packageName else "uz.jarvis.app",
+                appLabel = if (started) appLabel else "JARVIS",
+                screenTitle = null,
+                elements = listOf(UiElement(id = "e1", text = "Chats")),
+                capturedAtEpochMillis = looks.toLong(),
+            )
+        }
+
+        override suspend fun awaitScreenChange(timeoutMillis: Long) = true
+    }
+
     private val telegram = "org.telegram.messenger"
 
     @Test
@@ -53,7 +79,10 @@ class ScreenVerifierTest {
 
     @Test
     fun `a different app in front is not verified, and the model is told which`() = runTest {
-        val verifier = ScreenVerifier(FakeUi(packageName = "com.android.chrome", appLabel = "Chrome"))
+        val verifier = ScreenVerifier(
+            FakeUi(packageName = "com.android.chrome", appLabel = "Chrome"),
+            appearMillis = 0,
+        )
 
         val verdict = verifier.verify(telegram)
 
@@ -66,6 +95,7 @@ class ScreenVerifierTest {
         val verifier = ScreenVerifier(
             uiObserver = FakeUi(packageName = "uz.jarvis.app", appLabel = "JARVIS"),
             selfPackage = "uz.jarvis.app",
+            appearMillis = 0,
         )
 
         val verdict = verifier.verify(telegram)
@@ -76,10 +106,24 @@ class ScreenVerifierTest {
 
     @Test
     fun `a screen nobody can read is unverified rather than assumed`() = runTest {
-        val verdict = ScreenVerifier(FakeUi(isConnected = false)).verify(telegram)
+        val verdict = ScreenVerifier(FakeUi(isConnected = false), appearMillis = 0).verify(telegram)
 
         assertFalse(verdict.verified)
         assertTrue(verdict.evidence, verdict.evidence.contains("accessibility service is off"))
+    }
+
+    @Test
+    fun `an app that is still starting is waited for, not called a failure`() = runTest {
+        // A cold start on a loaded phone takes seconds. Checking once after a
+        // second reported those launches as failures, and the model — with
+        // nothing else to go on — abandoned the request one step in.
+        val ui = SlowToStart(appearsOnLook = 3, packageName = telegram, appLabel = "Telegram")
+        val verifier = ScreenVerifier(ui)
+
+        val verdict = verifier.verify(telegram)
+
+        assertTrue(verdict.evidence, verdict.verified)
+        assertTrue("expected more than one look, took ${ui.looks}", ui.looks >= 3)
     }
 
     @Test

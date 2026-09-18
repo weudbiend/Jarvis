@@ -39,7 +39,8 @@ class AndroidSpeechRecognizer(
 ) : SpeechRecognizer {
 
     override val isAvailable: Boolean
-        get() = PlatformRecognizer.isRecognitionAvailable(context)
+        get() = PlatformRecognizer.isRecognitionAvailable(context) &&
+            RecognitionServices.external(context) != null
 
     /**
      * One utterance, with the on-device model as the safety net.
@@ -82,7 +83,23 @@ class AndroidSpeechRecognizer(
             return@callbackFlow
         }
 
-        val recognizer = PlatformRecognizer.createSpeechRecognizer(context)
+        // Bound by name, never by the system default. The default can be
+        // JARVIS itself — the user can pick it in settings — and binding to it
+        // then means binding to ourselves, which produces no error and no
+        // result, just silence.
+        val engine = RecognitionServices.external(context)
+        if (engine == null) {
+            trySend(
+                SpeechEvent.Error(
+                    SpeechError.UNAVAILABLE,
+                    "This phone has no speech recogniser other than JARVIS itself",
+                ),
+            )
+            close()
+            return@callbackFlow
+        }
+
+        val recognizer = PlatformRecognizer.createSpeechRecognizer(context, engine)
         val listener = object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 trySend(SpeechEvent.ReadyForSpeech)
