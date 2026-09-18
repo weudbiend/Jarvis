@@ -23,6 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
+    env:
+      # The one thing the APK carries about your deployment. Set the repository
+      # variable JARVIS_BACKEND_URL to point a build at a different server; the
+      # fallback is the server this project runs on today.
+      JARVIS_BACKEND_URL: ${{ vars.JARVIS_BACKEND_URL || 'https://jarvis.schat.uz/' }}
+      # Only for a backend with no domain, serving its own certificate.
+      JARVIS_ALLOW_USER_CA: ${{ vars.JARVIS_ALLOW_USER_CA || 'false' }}
+
     steps:
       - uses: actions/checkout@v4
 
@@ -38,13 +46,16 @@ jobs:
       - name: Unit tests
         run: ./gradlew test --no-daemon --stacktrace
 
+      - name: Say what this APK will talk to
+        run: echo "backend $JARVIS_BACKEND_URL (user CAs trusted: $JARVIS_ALLOW_USER_CA)"
+
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-debug-apk
+          name: jarvis-debug-apk-${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
