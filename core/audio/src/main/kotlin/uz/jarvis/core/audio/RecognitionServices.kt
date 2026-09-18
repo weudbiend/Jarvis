@@ -49,7 +49,10 @@ object RecognitionServices {
         }.getOrNull()?.let(ComponentName::unflattenFromString)
 
         if (chosen != null && chosen.packageName != ours &&
-            available.any { it.packageName == chosen.packageName && it.name == chosen.name }
+            // ServiceInfo.name is the class name; on ComponentName the same
+            // thing is className. Mixing them up is a compile error, which is
+            // the cheap version of this mistake.
+            available.any { it.packageName == chosen.packageName && it.name == chosen.className }
         ) {
             return chosen
         }
