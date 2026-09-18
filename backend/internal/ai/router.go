@@ -42,9 +42,15 @@ func (r *ModelRouter) VisionModel() string { return r.vision }
 
 // pricePerMillionTokens is used for cost estimates only (README §33); billing
 // reconciliation is done against the provider's own invoices.
+// List prices in US dollars per million tokens, as published on 2026-06-24. A
+// model that is not here reports zero rather than a guess, so an unfamiliar
+// model shows no cost at all instead of a wrong one.
 var pricePerMillionTokens = map[string]struct{ Input, Output float64 }{
-	"gpt-4o":      {Input: 2.50, Output: 10.00},
-	"gpt-4o-mini": {Input: 0.15, Output: 0.60},
+	"gpt-4o":           {Input: 2.50, Output: 10.00},
+	"gpt-4o-mini":      {Input: 0.15, Output: 0.60},
+	"claude-haiku-4-5": {Input: 1.00, Output: 5.00},
+	"claude-sonnet-5":  {Input: 2.00, Output: 10.00},
+	"claude-opus-5":    {Input: 5.00, Output: 25.00},
 }
 
 func EstimateCostUSD(model string, inputTokens, outputTokens int) float64 {
