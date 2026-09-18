@@ -8,8 +8,14 @@ why, which modules it touched, what it does not do, and what was actually tested
 
 **Why:** `jarvis-update` reported `✓ updated to 57eb347` twice in a row, half an
 hour apart, while `main` moved from `3720b9f` to `cb28253`. The fetch and the
-reset both exited zero. The only way both can be true is that `origin/<branch>`
-in that clone is not the branch the work is being pushed to.
+reset both exited zero every time.
+
+Both were working. The clone was checked out on
+`claude/project-from-readme-5bucod` — the branch of the session that first built
+the project — and `git rev-parse --abbrev-ref HEAD` faithfully returned it, so
+the reset went to `origin/claude/project-from-readme-5bucod`, which had not moved
+in weeks. The command did exactly what it was told; what it was told came from a
+branch name nobody had looked at since the install.
 
 ### Fixed
 
@@ -22,6 +28,10 @@ in that clone is not the branch the work is being pushed to.
   before it starts, so a wrong answer is visible rather than inferred.
 - **`jarvis-status` now opens with the commit the server is running**, because
   "which version is this" had no answer from the server side at all.
+- **A URL is never printed with its credentials.** A clone made by hand can carry
+  a token in its remote (`https://TOKEN@github.com/...`), and the diagnosis that
+  found this bug put a live GitHub token on screen and into a chat log. Anything
+  these scripts print strips `user:password@` first.
 
 ### Known
 
