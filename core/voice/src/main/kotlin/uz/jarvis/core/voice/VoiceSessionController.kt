@@ -51,11 +51,23 @@ class VoiceSessionController(
     val state: StateFlow<VoiceSessionState> = _state.asStateFlow()
 
     private var wakeWordJob: Job? = null
+
+    /**
+     * Whether the user wants the wake word at all, as opposed to it being off
+     * right now because a turn is using the microphone.
+     *
+     * The device has one recogniser. While the wake-word gate holds it, opening
+     * it again for a command fails with "the recogniser is busy", and the gate
+     * left running keeps firing on its own afterwards — which looks like the
+     * assistant waking up by itself minutes later.
+     */
+    private var wakeWordWanted = false
     private var turnJob: Job? = null
     private var listenJob: Job? = null
 
     /** Starts the local wake-word gate. Safe to call repeatedly. */
     fun startWakeWordListening() {
+        wakeWordWanted = true
         if (wakeWordJob?.isActive == true) return
         if (!wakeWordDetector.isAvailable) {
             _state.value = _state.value.copy(
@@ -73,7 +85,14 @@ class VoiceSessionController(
         }
     }
 
+    /** Turns the gate off until the user asks for it again. */
     fun stopWakeWordListening() {
+        wakeWordWanted = false
+        pauseWakeWordListening()
+    }
+
+    /** Frees the microphone without forgetting that the gate is wanted. */
+    private fun pauseWakeWordListening() {
         wakeWordJob?.cancel()
         wakeWordJob = null
         if (_state.value.microphone == MicrophoneState.WAKE_WORD) {
@@ -81,9 +100,16 @@ class VoiceSessionController(
         }
     }
 
+    private fun resumeWakeWordIfWanted() {
+        if (wakeWordWanted && listenJob?.isActive != true && turnJob?.isActive != true) {
+            startWakeWordListening()
+        }
+    }
+
     /** Opens the microphone for one command. */
     fun startListening() {
         if (listenJob?.isActive == true) return
+        pauseWakeWordListening()
 
         listenJob = scope.launch {
             val settings = settingsProvider()
@@ -119,6 +145,7 @@ class VoiceSessionController(
                             error = event.message,
                         )
                         if (event.reason == SpeechError.PERMISSION_DENIED) stopWakeWordListening()
+                        resumeWakeWordIfWanted()
                     }
                 }
             }
@@ -131,6 +158,7 @@ class VoiceSessionController(
         if (_state.value.microphone == MicrophoneState.LISTENING) {
             _state.value = _state.value.copy(microphone = MicrophoneState.IDLE, partialTranscript = "")
         }
+        resumeWakeWordIfWanted()
     }
 
     /** Text input path — the same agent, without the microphone (README §37). */
@@ -158,6 +186,9 @@ class VoiceSessionController(
             partialTranscript = "",
             microphone = uz.jarvis.core.audio.MicrophoneState.IDLE,
         )
+        // Stopping a turn means going back to waiting for the wake word, not
+        // switching the assistant off.
+        resumeWakeWordIfWanted()
     }
 
     private fun submit(text: String, channel: InputChannel) {
@@ -224,6 +255,8 @@ class VoiceSessionController(
                             scope.isActive
                         ) {
                             startListening()
+                        } else {
+                            resumeWakeWordIfWanted()
                         }
                     }
                 }
