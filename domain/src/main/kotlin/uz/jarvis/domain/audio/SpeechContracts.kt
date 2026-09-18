@@ -75,4 +75,17 @@ interface WakeWordDetector {
     fun detections(): Flow<WakeWordDetection>
 }
 
-data class WakeWordDetection(val atEpochMillis: Long, val confidence: Float)
+/**
+ * A wake word that was heard, and whatever was said after it.
+ *
+ * [command] is the point of this type. People say "Jarvis, open Telegram" in
+ * one breath, so a detector that reports only the moment of the wake word
+ * throws the request away and has to ask for it again. A detector that cannot
+ * supply it — a keyword model listening for one phrase, say — leaves it empty,
+ * and the microphone opens for the command as before.
+ */
+data class WakeWordDetection(
+    val atEpochMillis: Long,
+    val confidence: Float,
+    val command: String = "",
+)

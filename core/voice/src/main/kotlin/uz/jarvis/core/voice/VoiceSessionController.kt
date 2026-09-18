@@ -25,6 +25,7 @@ import uz.jarvis.domain.audio.SpeechError
 import uz.jarvis.domain.audio.SpeechEvent
 import uz.jarvis.domain.audio.SpeechRecognizer
 import uz.jarvis.domain.audio.TextToSpeechEngine
+import uz.jarvis.domain.audio.WakeWordDetection
 import uz.jarvis.domain.audio.WakeWordDetector
 import uz.jarvis.domain.settings.AssistantSettings
 
@@ -107,11 +108,34 @@ class VoiceSessionController(
         }
         wakeWordJob = scope.launch {
             _state.value = _state.value.copy(microphone = MicrophoneState.WAKE_WORD, error = null)
-            wakeWordDetector.detections().collectLatest {
+            wakeWordDetector.detections().collectLatest { detection ->
                 logger.debug(TAG, "Wake word detected")
-                startListening()
+                beginTurnFrom(detection)
             }
         }
+    }
+
+    /**
+     * Acts on a wake word.
+     *
+     * When the detector heard the request in the same breath as the name —
+     * "Jarvis, open Telegram" — that request is the turn, and nothing is asked
+     * twice. Only a bare wake word opens the microphone.
+     *
+     * Pausing before submitting is safe although this runs inside the job being
+     * paused: cancellation takes effect at the next suspension point, and
+     * neither call suspends. The turn itself runs in the shared scope, so it
+     * outlives the gate.
+     */
+    private fun beginTurnFrom(detection: WakeWordDetection) {
+        val command = detection.command.trim()
+        if (command.isEmpty()) {
+            startListening()
+            return
+        }
+        pauseWakeWordListening()
+        _state.value = _state.value.copy(microphone = MicrophoneState.IDLE, partialTranscript = "")
+        submit(command, InputChannel.VOICE)
     }
 
     /** Turns the gate off until the user asks for it again. */

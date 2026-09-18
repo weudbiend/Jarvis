@@ -26,7 +26,7 @@ import uz.jarvis.core.ai.AgentTraceRecorder
 import uz.jarvis.core.ai.ModelRouter
 import uz.jarvis.core.audio.AndroidSpeechRecognizer
 import uz.jarvis.core.audio.AndroidTextToSpeech
-import uz.jarvis.core.audio.EnergyGatedWakeWordDetector
+import uz.jarvis.core.audio.ContinuousWakeWordDetector
 import uz.jarvis.core.common.DefaultDispatcherProvider
 import uz.jarvis.core.common.RingBufferLogger
 import uz.jarvis.core.device.AndroidAppResolver
@@ -258,7 +258,7 @@ class AppContainer(private val context: Context) {
 
     val textToSpeech = AndroidTextToSpeech(context)
 
-    private val wakeWordDetector = EnergyGatedWakeWordDetector(
+    private val wakeWordDetector = ContinuousWakeWordDetector(
         context = context,
         recognizer = speechRecognizer,
         wakeWordProvider = { settingsState.value.voice.wakeWord },

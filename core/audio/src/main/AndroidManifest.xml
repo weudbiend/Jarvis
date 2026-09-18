@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Waiting for the wake word means restarting the platform recogniser every
+        few seconds, and most devices announce each start with a chime. This
+        lets JARVIS quiet the streams that chime plays on for the moment it
+        takes (RecognitionCue); the music stream is never touched.
+    -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+</manifest>
