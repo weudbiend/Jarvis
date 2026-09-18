@@ -11,8 +11,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Writing is what lets a successful build publish the release below. That
+# release is the only thing this workflow puts anywhere outside itself, and the
+# repository's own visibility decides who can see it.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-debug-${{ github.ref }}
@@ -68,6 +71,47 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      # An Actions artifact is a zip behind three taps and a desktop browser —
+      # on a phone it is close to unusable. A release is one link that always
+      # points at the newest build and hands over the .apk itself:
+      #
+      #     https://github.com/OWNER/REPO/releases/latest/download/jarvis.apk
+      #
+      # Only from the default branch, so a half-finished experiment on a working
+      # branch can never become the build someone installs.
+      - name: Publish the APK where a phone can reach it
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          built="$(find app/build/outputs/apk/debug -name '*.apk' | head -1)"
+          if [ -z "$built" ]; then
+            echo "no APK was built"
+            exit 1
+          fi
+          cp "$built" jarvis.apk
+
+          {
+            echo "Build ${GITHUB_RUN_NUMBER} — $(git log -1 --pretty=%s)"
+            echo
+            echo "Commit ${GITHUB_SHA}"
+            echo "Talks to ${JARVIS_BACKEND_URL}"
+            echo
+            echo "Install it over the previous version. Permissions already"
+            echo "granted are kept."
+          } > notes.md
+
+          # Delete and recreate, so the tag follows the commit that was actually
+          # built instead of pointing at whatever was released first.
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest jarvis.apk \
+            --title "JARVIS — latest build" \
+            --notes-file notes.md \
+            --latest
+
+          echo "published: $(gh release view latest --json url --jq .url)"
 
       - name: Upload the build log
         if: always()
