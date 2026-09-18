@@ -94,6 +94,24 @@ func (r *statusRecorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
+// Flush passes a flush down to the socket.
+//
+// Embedding an interface satisfies the compiler but not a type assertion: a
+// handler asking whether its writer is an http.Flusher asks about this
+// wrapper, and the answer used to be no. That is not a missing nicety — the
+// streaming assistant endpoint refused every request with a 500 because of it,
+// and said nothing in the log, so the phone reported a server error for each
+// turn while the server looked healthy.
+func (r *statusRecorder) Flush() {
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+// Unwrap hands http.ResponseController the writer underneath, so everything
+// this recorder does not implement itself still reaches the real connection.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func userID(ctx context.Context) string {
 	value, _ := ctx.Value(userIDKey).(string)
 	return value

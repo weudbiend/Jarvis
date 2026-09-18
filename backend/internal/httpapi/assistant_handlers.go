@@ -122,12 +122,6 @@ func (s *Server) handleAssistantStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeError(w, http.StatusInternalServerError, "internal", "Streaming is not supported here")
-		return
-	}
-
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -135,7 +129,29 @@ func (s *Server) handleAssistantStream(w http.ResponseWriter, r *http.Request) {
 	// until the end and undo the point of this endpoint.
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
-	flusher.Flush()
+
+	// Flushing is what turns a response into a stream, and it goes through the
+	// response controller rather than a type assertion on w: middleware wraps
+	// the writer, so asking w itself answers for the wrapper. Asking the wrong
+	// object here once cost every turn a 500.
+	//
+	// If nothing in the chain can flush, the turn is still answered — the whole
+	// stream simply arrives at the end, which the device parses the same way. A
+	// late answer is worth more than a refused one, so this never fails the
+	// request; it says so once in the log instead.
+	controller := http.NewResponseController(w)
+	streaming := true
+	flush := func() {
+		if !streaming {
+			return
+		}
+		if err := controller.Flush(); err != nil {
+			streaming = false
+			s.logger.Warn("answer cannot be streamed, it will arrive in one piece",
+				"error", err.Error())
+		}
+	}
+	flush()
 
 	send := func(event string, payload any) {
 		body, err := json.Marshal(payload)
@@ -144,7 +160,7 @@ func (s *Server) handleAssistantStream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, body)
-		flusher.Flush()
+		flush()
 	}
 
 	decision, err := s.assistant.DecideStream(r.Context(), ai.TurnRequest{
