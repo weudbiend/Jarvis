@@ -37,4 +37,8 @@
         <item>Shu yerdaman, ayting.</item>
         <item>Ha, tinglayapman.</item>
     </string-array>
+    <string name="overlay_ready">JARVIS</string>
+    <string name="overlay_listening">Tinglayapman…</string>
+    <string name="overlay_thinking">O‘ylayapman…</string>
+    <string name="overlay_acting">Bajaryapman…</string>
 </resources>

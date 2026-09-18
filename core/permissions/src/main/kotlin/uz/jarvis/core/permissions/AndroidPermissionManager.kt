@@ -79,6 +79,12 @@ class AndroidPermissionManager(
                 PermissionState.DENIED
             }
 
+            DeviceCapability.OVERLAY -> if (Settings.canDrawOverlays(context)) {
+                PermissionState.GRANTED
+            } else {
+                PermissionState.DENIED
+            }
+
             // Screenshots ride on the accessibility service (README §18).
             DeviceCapability.SCREEN_CAPTURE -> specialAccessState(PermissionCatalog.accessibility)
             else -> PermissionState.UNSUPPORTED

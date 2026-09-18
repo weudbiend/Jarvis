@@ -3,6 +3,12 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!--
+        The answer panel over other apps (README §37). Granted by hand in
+        Settings, never at runtime, so the app works without it — it just has to
+        open its own screen to say anything.
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application>
         <!-- System assistant integration (README §8). -->

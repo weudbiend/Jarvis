@@ -45,4 +45,7 @@
     <string name="enable_calendar">Sozlamalar → Ilovalar → JARVIS → Ruxsatlar → Kalendar.</string>
     <string name="enable_screen_capture">Maxsus imkoniyatlar bilan birga yoqiladi, alohida sozlama yo\'q.</string>
     <string name="enable_network">O\'rnatishda beriladi.</string>
+    <string name="capability_overlay">Boshqa ilovalar ustida</string>
+    <string name="rationale_overlay">JARVIS o\'z ekraniga tortib olmasdan, siz ochgan ilova ustida kichik panelda javob berishi uchun.</string>
+    <string name="enable_overlay">Sozlamalar → Ilovalar → JARVIS → Boshqa ilovalar ustida</string>
 </resources>

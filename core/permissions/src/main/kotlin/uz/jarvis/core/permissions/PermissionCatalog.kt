@@ -68,6 +68,19 @@ object PermissionCatalog {
         optional = false,
     )
 
+    /**
+     * Drawing the answer panel over whatever app is in front.
+     *
+     * Optional in the sense that JARVIS still works without it — it just has to
+     * open its own screen to say anything, which is the difference between an
+     * assistant and an app.
+     */
+    val overlay = PermissionRequirement(
+        capability = DeviceCapability.OVERLAY,
+        kind = PermissionKind.SPECIAL_ACCESS,
+        settingsAction = Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+    )
+
     val voiceAssistant = PermissionRequirement(
         capability = DeviceCapability.VOICE_ASSISTANT,
         kind = PermissionKind.ROLE,
@@ -83,6 +96,7 @@ object PermissionCatalog {
         microphone,
         accessibility,
         notifications,
+        overlay,
         voiceAssistant,
         contacts,
         phone,

@@ -45,4 +45,8 @@
         <item>Go ahead.</item>
         <item>Yes, I\'m here.</item>
     </string-array>
+    <string name="overlay_ready">JARVIS</string>
+    <string name="overlay_listening">Listening…</string>
+    <string name="overlay_thinking">Thinking…</string>
+    <string name="overlay_acting">Working…</string>
 </resources>

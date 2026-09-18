@@ -11,6 +11,10 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Keeps the wake word alive while the user wants it (README §36).
@@ -21,6 +25,15 @@ import androidx.lifecycle.LifecycleService
  * when wake-word listening is off, this service stops.
  */
 class JarvisAssistantService : LifecycleService() {
+
+    /**
+     * The panel JARVIS answers in when it is not the app in front.
+     *
+     * Lives here because this service is what is running when the user calls
+     * JARVIS from somewhere else — there is no activity to hang it on, which is
+     * the entire point of it.
+     */
+    private val overlay by lazy { AssistantOverlay(this) }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -33,8 +46,61 @@ class JarvisAssistantService : LifecycleService() {
 
             else -> {
                 startForegroundWithNotification()
-                controller(build = true)?.startWakeWordListening()
+                controller(build = true)?.let { session ->
+                    session.startWakeWordListening()
+                    followTurns(session)
+                }
                 START_STICKY
+            }
+        }
+    }
+
+    /**
+     * Shows the panel while a turn is running and takes it away afterwards.
+     *
+     * Collected once per start; a repeated start command must not stack another
+     * collector on the same state.
+     */
+    private fun followTurns(session: VoiceSessionController) {
+        if (following) return
+        following = true
+
+        val copy = OverlayCopy(
+            ready = getString(R.string.overlay_ready),
+            listening = getString(R.string.overlay_listening),
+            thinking = getString(R.string.overlay_thinking),
+            acting = getString(R.string.overlay_acting),
+        )
+
+        lifecycleScope.launch {
+            session.state.collect { state ->
+                val busy = state.isBusy || state.isListening || state.pendingConfirmation != null
+                if (busy) {
+                    // A new turn cancels any pending dismissal: the panel must
+                    // not disappear halfway through being useful.
+                    dismissal?.cancel()
+                    dismissal = null
+                    if (!overlay.isShowing) {
+                        overlay.show(
+                            onSubmit = session::submitText,
+                            onMicrophone = session::startListening,
+                            onDismiss = {
+                                session.cancelCurrentTurn()
+                                overlay.hide()
+                            },
+                        )
+                    }
+                } else if (overlay.isShowing && dismissal == null) {
+                    // The turn is over. The answer stays up long enough to read,
+                    // and then the panel gets out of the way on its own — an
+                    // overlay nobody dismissed is worse than no overlay.
+                    dismissal = lifecycleScope.launch {
+                        delay(DISMISS_AFTER_MILLIS)
+                        overlay.hide()
+                        dismissal = null
+                    }
+                }
+                overlay.render(state, copy)
             }
         }
     }
@@ -46,8 +112,17 @@ class JarvisAssistantService : LifecycleService() {
 
     override fun onDestroy() {
         controller(build = false)?.stopWakeWordListening()
+        dismissal?.cancel()
+        overlay.hide()
+        following = false
         super.onDestroy()
     }
+
+    /** Whether the state collector is already running. */
+    private var following = false
+
+    /** Pending "take the panel away" job, cancelled by any new turn. */
+    private var dismissal: Job? = null
 
     private fun startForegroundWithNotification() {
         createChannel()
@@ -125,6 +200,9 @@ class JarvisAssistantService : LifecycleService() {
     }
 
     companion object {
+        /** How long an answer stays on screen after the turn ends. */
+        private const val DISMISS_AFTER_MILLIS = 6_000L
+
         private const val CHANNEL_ID = "jarvis_listening_silent"
 
         /** The audible channel shipped earlier. Deleted on sight. */

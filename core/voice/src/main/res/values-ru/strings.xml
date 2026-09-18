@@ -37,4 +37,8 @@
         <item>Я здесь. Говорите.</item>
         <item>Да, слушаю.</item>
     </string-array>
+    <string name="overlay_ready">JARVIS</string>
+    <string name="overlay_listening">Слушаю…</string>
+    <string name="overlay_thinking">Думаю…</string>
+    <string name="overlay_acting">Делаю…</string>
 </resources>

@@ -4,6 +4,36 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — an answer where you already are
+
+**Why:** being called by name while Telegram is open and then dragged into a
+full-screen assistant is not an assistant, it is an app — and it takes away the
+thing the request was usually about.
+
+### Added
+
+- **A panel over other apps.** While a turn is running JARVIS shows a small
+  window at the bottom of the screen: what it is doing, what it heard or said, a
+  field to type in, a microphone button and a close button. It appears when a
+  turn starts, stays six seconds after the answer so it can be read, and takes
+  itself away. A new turn cancels a pending dismissal.
+- **`OVERLAY` capability**, with its row in the Permission Center and copy in
+  three languages. Granted by hand in Settings, never at runtime, and JARVIS
+  works without it — it just has to open its own screen to say anything.
+
+### Deliberately not Compose
+
+The panel is built from plain views. A `ComposeView` outside an activity needs
+lifecycle, saved-state and view-model owners attached by hand, and getting any
+of them wrong is a crash at the exact moment the user is being answered. There
+is nothing in a status line, a label and a text field that needs Compose.
+
+### Tested
+
+- 78 Kotlin tests across the pure-JVM modules. The panel is Android UI and is
+  not covered by them: CI compiles it, and only a phone can say whether it looks
+  right.
+
 ## Unreleased — silence when nobody is talking
 
 **Why:** "I hear it every second, and it infuriates me." Waiting for the wake

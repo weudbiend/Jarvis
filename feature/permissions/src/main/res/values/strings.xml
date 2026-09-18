@@ -45,4 +45,7 @@
     <string name="enable_calendar">Settings → Apps → JARVIS → Permissions → Calendar.</string>
     <string name="enable_screen_capture">Comes with Accessibility; no separate setting.</string>
     <string name="enable_network">Granted at install time.</string>
+    <string name="capability_overlay">Display over other apps</string>
+    <string name="rationale_overlay">Lets JARVIS answer in a small panel over whatever app you are in, instead of pulling you into its own screen.</string>
+    <string name="enable_overlay">Settings → Apps → JARVIS → Display over other apps</string>
 </resources>

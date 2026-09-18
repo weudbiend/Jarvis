@@ -23,6 +23,7 @@ internal object PermissionCopy {
         DeviceCapability.LOCATION -> R.string.capability_location
         DeviceCapability.CALENDAR -> R.string.capability_calendar
         DeviceCapability.SCREEN_CAPTURE -> R.string.capability_screen_capture
+        DeviceCapability.OVERLAY -> R.string.capability_overlay
         DeviceCapability.NETWORK -> R.string.capability_network
     }
 
@@ -38,6 +39,7 @@ internal object PermissionCopy {
         DeviceCapability.LOCATION -> R.string.rationale_location
         DeviceCapability.CALENDAR -> R.string.rationale_calendar
         DeviceCapability.SCREEN_CAPTURE -> R.string.rationale_screen_capture
+        DeviceCapability.OVERLAY -> R.string.rationale_overlay
         DeviceCapability.NETWORK -> R.string.rationale_network
     }
 
@@ -53,6 +55,7 @@ internal object PermissionCopy {
         DeviceCapability.LOCATION -> R.string.enable_location
         DeviceCapability.CALENDAR -> R.string.enable_calendar
         DeviceCapability.SCREEN_CAPTURE -> R.string.enable_screen_capture
+        DeviceCapability.OVERLAY -> R.string.enable_overlay
         DeviceCapability.NETWORK -> R.string.enable_network
     }
 }

@@ -18,6 +18,15 @@ enum class DeviceCapability {
     LOCATION,
     CALENDAR,
     SCREEN_CAPTURE,
+
+    /**
+     * Drawing over other apps.
+     *
+     * What makes JARVIS usable outside its own screen: called by name while
+     * Telegram is in front, it answers in a small panel over Telegram rather
+     * than dragging the user into a full-screen app they did not ask for.
+     */
+    OVERLAY,
     NETWORK,
     ;
 
@@ -33,6 +42,7 @@ enum class DeviceCapability {
             LOCATION -> "Location"
             CALENDAR -> "Calendar"
             SCREEN_CAPTURE -> "Screen capture"
+            OVERLAY -> "Display over other apps"
             NETWORK -> "Network"
         }
 }

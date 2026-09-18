@@ -45,4 +45,7 @@
     <string name="enable_calendar">Настройки → Приложения → JARVIS → Разрешения → Календарь.</string>
     <string name="enable_screen_capture">Включается вместе со специальными возможностями, отдельной настройки нет.</string>
     <string name="enable_network">Выдаётся при установке.</string>
+    <string name="capability_overlay">Поверх других приложений</string>
+    <string name="rationale_overlay">Позволяет JARVIS отвечать в небольшой панели поверх того приложения, в котором вы находитесь, а не вытаскивать вас на свой экран.</string>
+    <string name="enable_overlay">Настройки → Приложения → JARVIS → Поверх других приложений</string>
 </resources>
