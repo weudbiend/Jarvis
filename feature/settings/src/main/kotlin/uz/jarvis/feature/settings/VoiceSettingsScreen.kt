@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,10 +42,28 @@ fun VoiceSettingsScreen(
             title = stringResource(R.string.voice_wake_word_title),
             subtitle = stringResource(R.string.voice_wake_word_subtitle),
         ) {
+            // What the field shows is local, and deliberately not read back from
+            // the saved settings.
+            //
+            // It used to take `settings.voice.wakeWord` as its value and write
+            // every keystroke through onUpdate. That write goes to disk and
+            // comes back asynchronously, so between the keystroke and the
+            // storage answering, the field still held the previous text — and
+            // the next recomposition put it back. Deleting one character took
+            // four or five presses of backspace, because most of them were
+            // undone before they landed.
+            //
+            // Typing is now instant because nothing is waiting on storage to
+            // agree; the saved value follows along behind and never argues with
+            // the keyboard.
+            var wakeWord by rememberSaveable { mutableStateOf(settings.voice.wakeWord) }
             OutlinedTextField(
-                value = settings.voice.wakeWord,
-                onValueChange = { value ->
-                    onUpdate { current -> current.copy(voice = current.voice.copy(wakeWord = value.lowercase())) }
+                value = wakeWord,
+                onValueChange = { typed ->
+                    wakeWord = typed
+                    onUpdate { current ->
+                        current.copy(voice = current.voice.copy(wakeWord = typed.trim().lowercase()))
+                    }
                 },
                 label = { Text(stringResource(R.string.voice_wake_word_label)) },
                 singleLine = true,

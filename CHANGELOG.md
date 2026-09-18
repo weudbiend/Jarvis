@@ -4,6 +4,26 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — a text field that keeps up with the keyboard
+
+**Why:** deleting one character from the wake-word field took four or five
+presses of backspace.
+
+### Fixed
+
+- **The wake-word field was round-tripping every keystroke through storage.**
+  Its value came from the saved settings and every change was written back
+  through `onUpdate`, which goes to disk and returns asynchronously. Between the
+  keystroke and storage answering, the field still held the previous text, and
+  the next recomposition put it back — so most backspaces were undone before
+  they landed. The field keeps its own state now; the saved value follows behind
+  and never argues with the keyboard.
+
+### Tested
+
+- 78 Kotlin tests across the pure-JVM modules, unchanged. The field itself is
+  Compose UI and is not covered by them; CI compiles it.
+
 ## Unreleased — the agent could not see the screen it had just opened
 
 **Why:** a diagnostics export said it outright.
