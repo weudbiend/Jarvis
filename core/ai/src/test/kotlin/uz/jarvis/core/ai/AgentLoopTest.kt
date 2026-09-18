@@ -113,7 +113,6 @@ class AgentLoopTest {
             registry = registry,
             capabilityGate = { granted },
             uiObserver = DisconnectedUi,
-            localInterpreter = LocalCommandInterpreter { "local" },
             modelRouter = ModelRouter(),
             contextBuilder = AgentContextBuilder(
                 memoryProvider = { emptyList() },
@@ -137,7 +136,6 @@ class AgentLoopTest {
             registry = registry,
             capabilityGate = { emptySet() },
             uiObserver = DisconnectedUi,
-            localInterpreter = LocalCommandInterpreter { "local" },
             modelRouter = ModelRouter(),
             contextBuilder = AgentContextBuilder(
                 memoryProvider = { emptyList() },
@@ -187,15 +185,34 @@ class AgentLoopTest {
         (events.last() as AgentEvent.Finished).outcome
 
     @Test
-    fun `local command never reaches the gateway`() = runTest {
+    fun `even a command a pattern could match is decided by the model`() = runTest {
         val tool = FakeTool(ToolSpec(name = "press_back", description = "Back"))
-        val (loop, gateway) = loop(listOf(tool), mutableListOf())
+        val (loop, gateway) = loop(
+            tools = listOf(tool),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(listOf(ToolCall("1", "press_back", JsonObject(emptyMap())))),
+                AgentDecision.Respond("Готово."),
+            ),
+        )
 
         val events = loop.handle(request("Jarvis, go back")).toList()
 
         assertEquals(AgentStopReason.COMPLETED, outcomeOf(events).stopReason)
         assertEquals(1, tool.calls.size)
+        // Two turns: one to decide what "go back" means, one to speak the result.
+        assertEquals(2, gateway.requests.size)
+    }
+
+    @Test
+    fun `stop is still answered on the device, without the model`() = runTest {
+        val tool = FakeTool(ToolSpec(name = "press_back", description = "Back"))
+        val (loop, gateway) = loop(listOf(tool), mutableListOf())
+
+        val events = loop.handle(request("стоп")).toList()
+
+        assertEquals(AgentStopReason.CANCELLED, outcomeOf(events).stopReason)
         assertTrue(gateway.requests.isEmpty())
+        assertTrue(tool.calls.isEmpty())
     }
 
     @Test

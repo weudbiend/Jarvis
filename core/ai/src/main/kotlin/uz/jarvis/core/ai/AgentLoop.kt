@@ -50,7 +50,6 @@ class AgentLoop(
     private val registry: ToolRegistry,
     private val capabilityGate: CapabilityGate,
     private val uiObserver: UiObserver,
-    private val localInterpreter: LocalCommandInterpreter,
     private val modelRouter: ModelRouter,
     private val contextBuilder: AgentContextBuilder,
     private val connectivity: Connectivity,
@@ -172,23 +171,28 @@ class AgentLoop(
             }
         }
 
-        // 1. Local fast path — no network, no tokens (§56). It goes through the
-        //    Tool Engine like everything else.
-        if (pending == null) {
-            val local = localInterpreter.interpret(request.text)
-            if (local != null && registry[local.call.name] != null) {
-                trace.record(AgentTrace.Stage.LOCAL, local.call.name, clock.nowEpochMillis())
-                emit(AgentEvent.ToolStarted(local.call.name))
-                val record = runTool(local.call, confirmed = false, executions)
-                trace.recordTool(record, clock.nowEpochMillis())
-                emit(AgentEvent.ToolFinished(record))
-                val handled = handleLocalResult(record, local, executions)
-                if (handled != null) {
-                    emit(finish(handled))
-                    return@flow
-                }
-                // Anything the local path could not finish falls through to the model.
-            }
+        // The model decides what a request means — every request, including the
+        // ones a pattern could have matched. A table of phrases answers what it
+        // was written for and nothing else: it cannot tell "открой телеграм и
+        // напиши Азизу" from "открой телеграм", and every new phrasing is
+        // another line of code. Understanding is the product, and it is what the
+        // provider is paid for.
+        //
+        // Two things are still decided on the device, and neither is
+        // interpretation: "stop", which must work when the network does not, and
+        // the offline case below, where there is nothing to ask.
+        if (InterruptionParser.isStopCommand(request.text)) {
+            trace.record(AgentTrace.Stage.LOCAL, "stop", clock.nowEpochMillis())
+            emit(
+                finish(
+                    AgentOutcome(
+                        reply = AssistantMessage.local(LocalMessageId.CANCELLED),
+                        stopReason = AgentStopReason.CANCELLED,
+                        executions = executions,
+                    ),
+                ),
+            )
+            return@flow
         }
 
         if (!connectivity.isOnline()) {
@@ -447,45 +451,6 @@ class AgentLoop(
      * Local commands only finish the turn when they clearly succeeded; anything
      * else is handed to the model, which may have a better idea.
      */
-    private fun handleLocalResult(
-        record: ToolExecutionRecord,
-        command: LocalCommand,
-        executions: List<ToolExecutionRecord>,
-    ): AgentOutcome? = when (val result = record.result) {
-        is ToolResult.Success ->
-            if (result.verified) {
-                AgentOutcome(
-                    reply = AssistantMessage.local(command.acknowledgement),
-                    stopReason = AgentStopReason.COMPLETED,
-                    executions = executions.toList(),
-                )
-            } else {
-                null
-            }
-
-        is ToolResult.NeedsConfirmation -> AgentOutcome(
-            reply = AssistantMessage.local(LocalMessageId.CONFIRM_ACTION, result.action),
-            stopReason = AgentStopReason.NEEDS_CONFIRMATION,
-            executions = executions.toList(),
-            pendingConfirmation = PendingConfirmation(
-                action = result.action,
-                call = command.call,
-                createdAtEpochMillis = clock.nowEpochMillis(),
-            ),
-        )
-
-        is ToolResult.Failure -> if (result.code == ToolErrorCode.MISSING_PERMISSION) {
-            AgentOutcome(
-                reply = failureMessage(result),
-                stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
-                executions = executions.toList(),
-            )
-        } else {
-            null
-        }
-    }
-
-    /** Maps a tool failure onto a sentence the Android layer can localise (§60). */
     private fun failureMessage(failure: ToolResult.Failure): AssistantMessage = when (failure.code) {
         ToolErrorCode.MISSING_PERMISSION -> AssistantMessage.local(
             LocalMessageId.MISSING_PERMISSION,

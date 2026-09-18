@@ -22,7 +22,6 @@ import uz.jarvis.core.accessibility.tools.TypeTextTool
 import uz.jarvis.core.ai.AgentContextBuilder
 import uz.jarvis.core.ai.AgentLoop
 import uz.jarvis.core.ai.AgentTraceRecorder
-import uz.jarvis.core.ai.LocalCommandInterpreter
 import uz.jarvis.core.ai.ModelRouter
 import uz.jarvis.core.audio.AndroidSpeechRecognizer
 import uz.jarvis.core.audio.AndroidTextToSpeech
@@ -224,7 +223,6 @@ class AppContainer(private val context: Context) {
         registry = toolRegistry,
         capabilityGate = { permissionManager.grantedCapabilities() },
         uiObserver = accessibilityController,
-        localInterpreter = LocalCommandInterpreter(),
         modelRouter = ModelRouter(),
         contextBuilder = AgentContextBuilder(
             memoryProvider = { memoryRepository.all() },
