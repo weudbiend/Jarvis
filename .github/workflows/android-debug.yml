@@ -44,7 +44,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Say what this APK will talk to
-        run: echo "backend $JARVIS_BACKEND_URL (user CAs trusted: $JARVIS_ALLOW_USER_CA)"
+        run: |
+          echo "backend   $JARVIS_BACKEND_URL"
+          echo "user CAs  $JARVIS_ALLOW_USER_CA"
 
       # Tee to a file so the failure summary below can pull the compiler's own
       # lines out of it. Gradle prints a hundred frames of its own stack trace
