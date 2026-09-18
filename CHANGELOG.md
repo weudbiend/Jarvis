@@ -4,6 +4,31 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — the app says what actually went wrong
+
+**Why:** the first run on real hardware answered "Не удалось связаться с сервером"
+to every message. That sentence was produced for a network failure, an expired
+session, a spent quota and a provider outage alike, so it pointed at the one
+cause that happened not to apply and gave the user nothing to act on.
+
+### Fixed
+
+- `BackendAssistantGateway` translates the backend's status codes into typed
+  failures instead of handing the agent loop a raw `HttpException`: 401 is a
+  missing session, 429 a spent quota, 502 a backend whose AI provider is down,
+  anything else a server error carrying its number. Only a real `IOException`
+  now means "unreachable".
+- The agent loop renders each of those as its own sentence, in all three
+  languages. A signed-out user is told to sign in rather than to check their
+  connection.
+
+### Tested
+
+- `go test ./...` unchanged; 5 new Kotlin tests over the translation, one per
+  failure kind, asserting the message id and — for a server error — that the
+  status code reaches the string.
+- Not verified on the device yet: that is the next run.
+
 ## Unreleased — a choice of model vendor
 
 **Why:** the backend spoke only the OpenAI chat-completions protocol, so the

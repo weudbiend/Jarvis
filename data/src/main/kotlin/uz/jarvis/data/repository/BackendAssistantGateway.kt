@@ -9,6 +9,7 @@ import uz.jarvis.data.remote.ToolResultDto
 import uz.jarvis.domain.assistant.AgentDecision
 import uz.jarvis.domain.assistant.AgentTurnRequest
 import uz.jarvis.domain.assistant.AssistantGateway
+import uz.jarvis.domain.assistant.AssistantGatewayFailure
 import uz.jarvis.domain.tool.ToolCall
 import java.io.IOException
 
@@ -65,10 +66,21 @@ class BackendAssistantGateway(
         Result.success(decision)
     } catch (error: IOException) {
         logger.warn(TAG, "Assistant request failed", error)
-        Result.failure(error)
+        Result.failure(AssistantGatewayFailure.Unreachable(error))
     } catch (error: retrofit2.HttpException) {
         logger.warn(TAG, "Assistant request rejected: ${error.code()}", error)
-        Result.failure(error)
+        Result.failure(failureFor(error.code()))
+    }
+
+    /**
+     * The status codes this backend actually returns, named. Anything else is
+     * reported with its number rather than guessed at.
+     */
+    private fun failureFor(code: Int): AssistantGatewayFailure = when (code) {
+        401 -> AssistantGatewayFailure.NotSignedIn()
+        429 -> AssistantGatewayFailure.QuotaReached()
+        502 -> AssistantGatewayFailure.AiUnavailable()
+        else -> AssistantGatewayFailure.ServerError(code)
     }
 
     private companion object {

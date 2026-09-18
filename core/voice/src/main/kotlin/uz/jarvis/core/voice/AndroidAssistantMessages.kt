@@ -29,6 +29,10 @@ class AndroidAssistantMessages(private val context: Context) : AssistantMessageR
         LocalMessageId.CONFIRMATION_UNCLEAR -> R.string.assistant_confirmation_unclear
         LocalMessageId.OFFLINE_LIMITED -> R.string.assistant_offline_limited
         LocalMessageId.BACKEND_UNREACHABLE -> R.string.assistant_backend_unreachable
+        LocalMessageId.NOT_SIGNED_IN -> R.string.assistant_not_signed_in
+        LocalMessageId.QUOTA_REACHED -> R.string.assistant_quota_reached
+        LocalMessageId.AI_UNAVAILABLE -> R.string.assistant_ai_unavailable
+        LocalMessageId.SERVER_ERROR -> R.string.assistant_server_error
         LocalMessageId.RETRIES_EXHAUSTED -> R.string.assistant_retries_exhausted
         LocalMessageId.STEP_LIMIT_REACHED -> R.string.assistant_step_limit
         LocalMessageId.TIME_BUDGET_REACHED -> R.string.assistant_time_budget

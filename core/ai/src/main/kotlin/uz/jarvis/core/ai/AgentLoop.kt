@@ -16,6 +16,7 @@ import uz.jarvis.domain.assistant.AgentOutcome
 import uz.jarvis.domain.assistant.AgentStopReason
 import uz.jarvis.domain.assistant.AgentTurnRequest
 import uz.jarvis.domain.assistant.AssistantGateway
+import uz.jarvis.domain.assistant.AssistantGatewayFailure
 import uz.jarvis.domain.assistant.AssistantMessage
 import uz.jarvis.domain.assistant.AssistantRequest
 import uz.jarvis.domain.assistant.LocalMessageId
@@ -254,7 +255,7 @@ class AgentLoop(
                 emit(
                     finish(
                         AgentOutcome(
-                            reply = AssistantMessage.local(LocalMessageId.BACKEND_UNREACHABLE),
+                            reply = gatewayFailureMessage(error),
                             stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                             executions = executions,
                         ),
@@ -501,6 +502,20 @@ class AgentLoop(
     }
 
     private fun finish(outcome: AgentOutcome) = AgentEvent.Finished(outcome)
+
+    /**
+     * Turns a gateway failure into something the user can act on. Every one of
+     * these used to be "could not reach the server", which sent a signed-out
+     * user to check their Wi-Fi.
+     */
+    private fun gatewayFailureMessage(error: Throwable): AssistantMessage = when (error) {
+        is AssistantGatewayFailure.NotSignedIn -> AssistantMessage.local(LocalMessageId.NOT_SIGNED_IN)
+        is AssistantGatewayFailure.QuotaReached -> AssistantMessage.local(LocalMessageId.QUOTA_REACHED)
+        is AssistantGatewayFailure.AiUnavailable -> AssistantMessage.local(LocalMessageId.AI_UNAVAILABLE)
+        is AssistantGatewayFailure.ServerError ->
+            AssistantMessage.local(LocalMessageId.SERVER_ERROR, error.code.toString())
+        else -> AssistantMessage.local(LocalMessageId.BACKEND_UNREACHABLE)
+    }
 
     companion object {
         private const val TAG = "AgentLoop"

@@ -16,6 +16,10 @@
     <string name="assistant_confirmation_unclear">I need a clear yes or no. %1$s. Shall I do it?</string>
     <string name="assistant_offline_limited">There\'s no connection, so I can only do basic device actions.</string>
     <string name="assistant_backend_unreachable">I couldn\'t reach my server just now.</string>
+    <string name="assistant_not_signed_in">You are not signed in. Open the menu and sign in or create an account.</string>
+    <string name="assistant_quota_reached">Today’s request limit is used up.</string>
+    <string name="assistant_ai_unavailable">The server is running, but the model is unavailable right now.</string>
+    <string name="assistant_server_error">The server answered with error %1$s.</string>
     <string name="assistant_retries_exhausted">I tried a few times and couldn\'t get that to work.</string>
     <string name="assistant_step_limit">I stopped after %1$s steps without finishing that.</string>
     <string name="assistant_time_budget">That was taking too long, so I stopped.</string>

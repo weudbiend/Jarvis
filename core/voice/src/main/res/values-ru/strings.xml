@@ -13,6 +13,10 @@
     <string name="assistant_confirmation_unclear">Нужен ясный ответ: да или нет. %1$s. Выполнить?</string>
     <string name="assistant_offline_limited">Нет связи, поэтому доступны только базовые действия на устройстве.</string>
     <string name="assistant_backend_unreachable">Не удалось связаться с сервером.</string>
+    <string name="assistant_not_signed_in">Вы не вошли в аккаунт. Откройте меню и войдите или зарегистрируйтесь.</string>
+    <string name="assistant_quota_reached">На сегодня лимит запросов исчерпан.</string>
+    <string name="assistant_ai_unavailable">Сервер работает, но модель сейчас недоступна.</string>
+    <string name="assistant_server_error">Сервер ответил ошибкой %1$s.</string>
     <string name="assistant_retries_exhausted">Я попробовал несколько раз, но не получилось.</string>
     <string name="assistant_step_limit">Я остановился после %1$s шагов, задача не завершена.</string>
     <string name="assistant_time_budget">Это заняло слишком много времени, я остановился.</string>

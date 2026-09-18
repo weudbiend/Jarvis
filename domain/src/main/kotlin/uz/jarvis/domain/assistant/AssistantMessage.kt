@@ -55,8 +55,20 @@ enum class LocalMessageId {
     /** No network: only local tools are available. */
     OFFLINE_LIMITED,
 
-    /** The backend could not be reached. */
+    /** The backend could not be reached at all: no network, DNS or TLS. */
     BACKEND_UNREACHABLE,
+
+    /** The backend answered 401: this device has no valid session. */
+    NOT_SIGNED_IN,
+
+    /** The backend answered 429: too many requests, or the daily quota is spent. */
+    QUOTA_REACHED,
+
+    /** The backend answered 502: it is up, but its AI provider is not. */
+    AI_UNAVAILABLE,
+
+    /** The backend answered 5xx. Argument: the status code. */
+    SERVER_ERROR,
 
     /** Several tool calls failed in a row. */
     RETRIES_EXHAUSTED,

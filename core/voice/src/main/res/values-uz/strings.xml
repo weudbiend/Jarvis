@@ -13,6 +13,10 @@
     <string name="assistant_confirmation_unclear">Aniq javob kerak: ha yoki yo\'q. %1$s. Bajaraymi?</string>
     <string name="assistant_offline_limited">Aloqa yo\'q, shuning uchun faqat oddiy qurilma amallarini bajara olaman.</string>
     <string name="assistant_backend_unreachable">Serverga ulana olmadim.</string>
+    <string name="assistant_not_signed_in">Siz hisobga kirmagansiz. Menyuni oching va kiring yoki ro‘yxatdan o‘ting.</string>
+    <string name="assistant_quota_reached">Bugungi so‘rovlar chegarasi tugadi.</string>
+    <string name="assistant_ai_unavailable">Server ishlayapti, lekin model hozir mavjud emas.</string>
+    <string name="assistant_server_error">Server %1$s xatosi bilan javob berdi.</string>
     <string name="assistant_retries_exhausted">Bir necha marta urinib ko\'rdim, lekin bo\'lmadi.</string>
     <string name="assistant_step_limit">%1$s qadamdan so\'ng to\'xtadim, vazifa tugamadi.</string>
     <string name="assistant_time_budget">Bu juda uzoq davom etdi, shuning uchun to\'xtadim.</string>

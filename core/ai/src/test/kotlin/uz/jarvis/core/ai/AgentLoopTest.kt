@@ -17,10 +17,11 @@ import uz.jarvis.domain.assistant.AgentEvent
 import uz.jarvis.domain.assistant.AgentStopReason
 import uz.jarvis.domain.assistant.AgentTurnRequest
 import uz.jarvis.domain.assistant.AssistantGateway
+import uz.jarvis.domain.assistant.AssistantGatewayFailure
 import uz.jarvis.domain.assistant.AssistantMessage
 import uz.jarvis.domain.assistant.AssistantRequest
-import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.assistant.InputChannel
+import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.assistant.PendingConfirmation
 import uz.jarvis.domain.permission.DeviceCapability
 import uz.jarvis.domain.settings.AssistantSettings
@@ -62,6 +63,11 @@ class AgentLoopTest {
             check(decisions.isNotEmpty()) { "Gateway called more times than the test scripted" }
             return Result.success(decisions.removeAt(0))
         }
+    }
+
+    private class FailingGateway(private val failure: Throwable) : AssistantGateway {
+        override suspend fun decide(request: AgentTurnRequest): Result<AgentDecision> =
+            Result.failure(failure)
     }
 
     private object DisconnectedUi : UiObserver {
@@ -117,6 +123,61 @@ class AgentLoopTest {
             settingsProvider = { AssistantSettings() },
         )
         return loop to gateway
+    }
+
+    private suspend fun messageAfterFailure(failure: Throwable): AssistantMessage {
+        val registry = ToolRegistry(emptyList())
+        val loop = AgentLoop(
+            gateway = FailingGateway(failure),
+            executor = ToolExecutor(
+                registry = registry,
+                capabilityGate = { emptySet() },
+                confirmationPolicy = ConfirmationPolicy { ConfirmationLevel.ELEVATED_AND_ABOVE },
+            ),
+            registry = registry,
+            capabilityGate = { emptySet() },
+            uiObserver = DisconnectedUi,
+            localInterpreter = LocalCommandInterpreter { "local" },
+            modelRouter = ModelRouter(),
+            contextBuilder = AgentContextBuilder(
+                memoryProvider = { emptyList() },
+                shortTermProvider = { null },
+            ),
+            connectivity = { true },
+            settingsProvider = { AssistantSettings() },
+        )
+        return outcomeOf(loop.handle(request("что там по погоде")).toList()).reply
+    }
+
+    @Test
+    fun `a signed-out device is told to sign in, not to check its network`() = runTest {
+        val reply = messageAfterFailure(AssistantGatewayFailure.NotSignedIn())
+        assertEquals(LocalMessageId.NOT_SIGNED_IN, (reply as AssistantMessage.Local).id)
+    }
+
+    @Test
+    fun `a spent quota says so`() = runTest {
+        val reply = messageAfterFailure(AssistantGatewayFailure.QuotaReached())
+        assertEquals(LocalMessageId.QUOTA_REACHED, (reply as AssistantMessage.Local).id)
+    }
+
+    @Test
+    fun `a backend without a working provider is distinguished from a dead backend`() = runTest {
+        val reply = messageAfterFailure(AssistantGatewayFailure.AiUnavailable())
+        assertEquals(LocalMessageId.AI_UNAVAILABLE, (reply as AssistantMessage.Local).id)
+    }
+
+    @Test
+    fun `an unexpected status code is reported with its number`() = runTest {
+        val reply = messageAfterFailure(AssistantGatewayFailure.ServerError(503)) as AssistantMessage.Local
+        assertEquals(LocalMessageId.SERVER_ERROR, reply.id)
+        assertEquals(listOf("503"), reply.arguments)
+    }
+
+    @Test
+    fun `only a genuine network failure claims the server is unreachable`() = runTest {
+        val reply = messageAfterFailure(AssistantGatewayFailure.Unreachable(java.io.IOException("no route")))
+        assertEquals(LocalMessageId.BACKEND_UNREACHABLE, (reply as AssistantMessage.Local).id)
     }
 
     private fun request(text: String) =
