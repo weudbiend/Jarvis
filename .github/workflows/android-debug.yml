@@ -54,12 +54,12 @@ jobs:
       - name: Unit tests
         run: |
           set -o pipefail
-          ./gradlew test --no-daemon --console=plain 2>&1 | tee -a build.log
+          ./gradlew test --no-daemon --console=plain --continue 2>&1 | tee -a build.log
 
       - name: Assemble debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee -a build.log
+          ./gradlew assembleDebug --no-daemon --console=plain --continue 2>&1 | tee -a build.log
 
       # What actually went wrong, at the end of the log where it can be found.
       - name: Why it failed

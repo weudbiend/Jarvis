@@ -34,7 +34,10 @@ class NotificationStore(
         prune(events.value)
             .asSequence()
             .filter { event -> query.packageName == null || event.packageName == query.packageName }
-            .filter { event -> query.sinceEpochMillis == null || event.postedAtEpochMillis >= query.sinceEpochMillis }
+            .filter { event ->
+                val since = query.sinceEpochMillis
+                since == null || event.postedAtEpochMillis >= since
+            }
             .filter { event -> query.includeOngoing || !event.isOngoing }
             .sortedByDescending { it.postedAtEpochMillis }
             .take(query.limit)

@@ -1,6 +1,7 @@
 package uz.jarvis.domain.audio
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Speech-to-text behind an interface so the provider can be swapped
@@ -39,7 +40,12 @@ enum class SpeechError {
  * configurable, with the engine chosen at wiring time.
  */
 interface TextToSpeechEngine {
-    val isSpeaking: Flow<Boolean>
+    /**
+     * Whether speech is coming out right now. A [StateFlow] rather than a plain
+     * [Flow] because callers need the answer at an instant — deciding whether
+     * "stop" is an interruption cannot wait for the next emission.
+     */
+    val isSpeaking: StateFlow<Boolean>
 
     suspend fun prepare(languageTag: String): Boolean
 
