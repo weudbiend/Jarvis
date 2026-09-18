@@ -161,3 +161,30 @@ func TestAnthropicClientWithoutKeyIsUnavailable(t *testing.T) {
 		t.Fatalf("err = %v, want ErrProviderUnavailable", err)
 	}
 }
+
+// The reasoning and vision tiers run on models that removed the sampling
+// parameters. Sending one is a 400, and the whole tier stops working — which is
+// how every step after a tool call came back as "the model is unavailable"
+// while a plain greeting, which runs on Haiku, answered normally.
+func TestTemperatureOnlyGoesToModelsThatTakeIt(t *testing.T) {
+	refuses := []string{
+		"claude-sonnet-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-4-6",
+		"claude-fable-5-1", "claude-sonnet-5-20260514",
+	}
+	for _, model := range refuses {
+		client := NewAnthropicClient("sk-ant-test", "")
+		params := client.params(ChatRequest{Model: model, Temperature: 0.2})
+		if params.Temperature.Valid() {
+			t.Errorf("%s: temperature was sent to a model that rejects it", model)
+		}
+	}
+
+	accepts := []string{"claude-haiku-4-5", "claude-haiku-4-5-20251001"}
+	for _, model := range accepts {
+		client := NewAnthropicClient("sk-ant-test", "")
+		params := client.params(ChatRequest{Model: model, Temperature: 0.2})
+		if !params.Temperature.Valid() {
+			t.Errorf("%s: temperature was dropped from a model that takes it", model)
+		}
+	}
+}

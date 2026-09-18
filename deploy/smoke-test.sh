@@ -119,14 +119,18 @@ call_id="$(field "$first" tool_calls.0.id)"
 ok "called $called with $arguments"
 [[ "$called" == "open_app" ]] || warn "expected open_app, got $called"
 
-step "Turn 2 — telling it the tool worked"
+# The device escalates to the reasoning tier for every step after the first, so
+# the second turn has to go there too. While this said "fast" it exercised one
+# model twice, and a reasoning model that refused every request passed the smoke
+# test unnoticed.
+step "Turn 2 — telling it the tool worked (reasoning tier, as the phone does)"
 body="$(python3 -c '
 import json, sys
 print(json.dumps({
     "conversation_id": "smoke-1",
     "message": "",
     "language": "ru",
-    "tier": "fast",
+    "tier": "reasoning",
     "step": 2,
     "tools": json.loads(sys.argv[1]),
     "tool_results": [{
@@ -142,7 +146,9 @@ second="$(ask "$body" || true)"
 
 kind="$(field "$second" type)"
 text="$(field "$second" text)"
+second_model="$(field "$second" usage.model)"
 info "decision: $kind"
+info "model:    ${second_model:-unknown}"
 info "text:     ${text:-<empty>}"
 [[ "$kind" == "respond" || "$kind" == "ask_user" ]] ||
 	warn "expected a spoken answer, got $kind"
@@ -154,7 +160,8 @@ total_out=$(( ${output_tokens:-0} + ${second_out:-0} ))
 
 printf '\n%s%sThe whole path works.%s\n\n' "$GREEN" "$BOLD" "$RESET"
 cat <<SUMMARY
-    provider model  ${BOLD}${model:-unknown}${RESET}
+    fast model      ${BOLD}${model:-unknown}${RESET}
+    reasoning model ${BOLD}${second_model:-unknown}${RESET}
     two turns cost  ${BOLD}${total_in} input + ${total_out} output tokens${RESET}
 
     The throwaway account has been deleted, so the panel's user count is

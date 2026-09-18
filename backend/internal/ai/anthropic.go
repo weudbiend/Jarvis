@@ -110,13 +110,46 @@ func (c *AnthropicClient) params(request ChatRequest) anthropic.MessageNewParams
 		system[len(system)-1].CacheControl = anthropic.NewCacheControlEphemeralParam()
 		params.System = system
 	}
-	if request.Temperature > 0 {
+	if request.Temperature > 0 && acceptsSampling(request.Model) {
 		params.Temperature = anthropic.Float(float64(request.Temperature))
 	}
 	if tools := anthropicTools(request.Tools); len(tools) > 0 {
 		params.Tools = tools
 	}
 	return params
+}
+
+// modelsWithoutSampling are the model families that removed temperature, top_p
+// and top_k.
+//
+// Claude 4.6 dropped them and every model since has stayed that way. Sending
+// temperature to one of these is not ignored — it is a 400, which the assistant
+// reports as "the model is unavailable". That is what made every step after a
+// tool call fail while a plain greeting worked: greetings go to Haiku 4.5,
+// which still takes temperature, and the step after a tool call goes to the
+// reasoning model, which does not.
+//
+// Prefixes rather than exact ids, because an id may carry a date or point
+// suffix (claude-sonnet-5-20260514, claude-fable-5-1).
+var modelsWithoutSampling = []string{
+	"claude-opus-5", "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8",
+	"claude-sonnet-5", "claude-sonnet-4-6",
+	"claude-fable-5", "claude-mythos-5",
+}
+
+// acceptsSampling reports whether this model still takes a temperature.
+//
+// Unknown models are assumed to accept it: an operator who names their own
+// model is likelier to be on an older one than on an unreleased family, and a
+// temperature that is quietly dropped is a worse surprise than one that errors
+// loudly the first time it is tried.
+func acceptsSampling(model string) bool {
+	for _, family := range modelsWithoutSampling {
+		if strings.HasPrefix(model, family) {
+			return false
+		}
+	}
+	return true
 }
 
 // splitSystem lifts the system turns out of the message list, because the

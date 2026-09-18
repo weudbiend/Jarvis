@@ -114,7 +114,11 @@ func (a *Assistant) decide(ctx context.Context, request TurnRequest, onText func
 		response, err = a.client.Chat(ctx, chatRequest)
 	}
 	if err != nil {
-		return Decision{}, err
+		// Naming the model here is the difference between a log line that says
+		// the provider was unavailable and one that says which model refused.
+		// Only one tier failed the last time this happened, and the log did not
+		// say which.
+		return Decision{}, fmt.Errorf("model %s: %w", model, err)
 	}
 
 	choice := response.Choices[0]
@@ -170,7 +174,7 @@ func (a *Assistant) Describe(ctx context.Context, question, base64PNG, language 
 		MaxTokens:   400,
 	})
 	if err != nil {
-		return Decision{}, err
+		return Decision{}, fmt.Errorf("model %s: %w", model, err)
 	}
 	return Decision{
 		Type:         "respond",
