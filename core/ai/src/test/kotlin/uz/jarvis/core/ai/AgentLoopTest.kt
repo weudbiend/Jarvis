@@ -47,10 +47,13 @@ class AgentLoopTest {
     private class FakeTool(
         override val spec: ToolSpec,
         private val result: ToolResult = ToolResult.Success("done"),
+        /** Shared between tools when a test cares what ran in what order. */
+        private val order: MutableList<String>? = null,
     ) : Tool {
         val calls = mutableListOf<ToolArguments>()
         override suspend fun execute(arguments: ToolArguments): ToolResult {
             calls += arguments
+            order?.add(spec.name)
             return result
         }
     }
@@ -85,6 +88,14 @@ class AgentLoopTest {
         private val foreground: String,
         private val label: String,
     ) : UiObserver {
+        /**
+         * How many times something waited for this screen to settle.
+         *
+         * Each wait is a second of the user's time and a walk of the whole view
+         * tree, so a test that counts them is testing how fast the assistant
+         * feels.
+         */
+        var settleWaits = 0
         override val isConnected = true
         override suspend fun snapshot() = UiSnapshot(
             packageName = foreground,
@@ -94,7 +105,10 @@ class AgentLoopTest {
             capturedAtEpochMillis = 1L,
         )
 
-        override suspend fun awaitScreenChange(timeoutMillis: Long) = true
+        override suspend fun awaitScreenChange(timeoutMillis: Long): Boolean {
+            settleWaits++
+            return true
+        }
     }
 
     private val openAppSpec = ToolSpec(
@@ -593,6 +607,239 @@ class AgentLoopTest {
         val outcome = outcomeOf(loop.handle(request("keep looking")).toList())
 
         assertEquals(AgentStopReason.STEP_LIMIT_REACHED, outcome.stopReason)
+    }
+
+    private val clickSpec = ToolSpec(
+        name = "click_element",
+        description = "Tap",
+        parameters = listOf(ToolParameter("text", ParameterType.STRING, "label")),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    private val typeSpec = ToolSpec(
+        name = "type_text",
+        description = "Type",
+        parameters = listOf(ToolParameter("text", ParameterType.STRING, "what")),
+        verification = VerificationPolicy.OBSERVE_SCREEN,
+    )
+
+    private fun call(index: Int, name: String, argument: String? = null, key: String = "text") =
+        ToolCall(
+            id = index.toString(),
+            name = name,
+            arguments = if (argument == null) {
+                JsonObject(emptyMap())
+            } else {
+                buildJsonObject { put(key, argument) }
+            },
+        )
+
+    @Test
+    fun `steps the model already knows run on one answer instead of one each`() = runTest {
+        /*
+         * The whole point of this change. "Открой телеграм, найди маму и напиши
+         * ей" used to be ten or more answers from the model — open, look, tap
+         * search, look, type, look — each one paying for the entire prompt
+         * again, which is where ten cents a command came from. None of these
+         * four steps needs to see a screen first, so they arrive together.
+         */
+        val order = mutableListOf<String>()
+        val open = FakeTool(
+            openAppSpec,
+            ToolResult.Success(
+                summary = "Opened Telegram",
+                data = mapOf("package" to "org.telegram.messenger"),
+                verified = false,
+            ),
+            order,
+        )
+        val click = FakeTool(clickSpec, ToolResult.Success("Tapped"), order)
+        val type = FakeTool(typeSpec, ToolResult.Success("Typed"), order)
+        val enter = FakeTool(
+            ToolSpec(name = "press_enter", description = "Submit", verification = VerificationPolicy.OBSERVE_SCREEN),
+            ToolResult.Success("Submitted"),
+            order,
+        )
+
+        val (loop, gateway) = loop(
+            tools = listOf(open, click, type, enter),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    listOf(
+                        call(1, "open_app", "Telegram", key = "app_name"),
+                        call(2, "click_element", "Поиск"),
+                        call(3, "type_text", "мама"),
+                        call(4, "press_enter"),
+                    ),
+                ),
+                AgentDecision.Respond("Нашёл, пишу."),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        val outcome = outcomeOf(loop.handle(request("открой телеграм и напиши маме")).toList())
+
+        assertEquals(AgentStopReason.COMPLETED, outcome.stopReason)
+        assertEquals(listOf("open_app", "click_element", "type_text", "press_enter"), order)
+        // Two calls to the provider for four steps, not five.
+        assertEquals(2, gateway.requests.size)
+        // And the model is told what each of them did.
+        assertEquals(4, gateway.requests[1].toolResults.size)
+    }
+
+    @Test
+    fun `a step that fails takes the rest of the answer with it`() = runTest {
+        /*
+         * A batch is planned for itself: type into the field the tap before it
+         * opened. If the tap misses, carrying on types the user's message into
+         * whatever happens to be in front — so the rest is abandoned, and the
+         * model is told exactly where the plan stopped rather than left to work
+         * it out from a screen that makes no sense.
+         */
+        val order = mutableListOf<String>()
+        val click = FakeTool(
+            clickSpec,
+            ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, "no element says Поиск", recoverable = true),
+            order,
+        )
+        val type = FakeTool(typeSpec, ToolResult.Success("Typed"), order)
+
+        val (loop, gateway) = loop(
+            tools = listOf(click, type),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    listOf(
+                        call(1, "click_element", "Поиск"),
+                        call(2, "type_text", "мама"),
+                    ),
+                ),
+                AgentDecision.Respond("Не нашёл поиск."),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        loop.handle(request("найди маму")).toList()
+
+        assertEquals(listOf("click_element"), order)
+        assertTrue(type.calls.isEmpty())
+        val skipped = gateway.requests[1].toolResults.last()
+        assertEquals("type_text", skipped.toolName)
+        assertFalse(skipped.ok)
+        assertTrue(skipped.summary, skipped.summary.contains("not attempted"))
+    }
+
+    @Test
+    fun `an answer longer than a plan can honestly be is cut off, not run blind`() = runTest {
+        // Past a handful of steps the model is no longer describing what it
+        // knows; it is guessing at screens nobody has looked at. The tail comes
+        // back as "not attempted" so it can ask again with the real screen in
+        // front of it.
+        val order = mutableListOf<String>()
+        val click = FakeTool(clickSpec, ToolResult.Success("Tapped"), order)
+        val (loop, gateway) = loop(
+            tools = listOf(click),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    List(AgentLoop.MAX_BATCH + 3) { call(it, "click_element", "row $it") },
+                ),
+                AgentDecision.Respond("Пока столько."),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        loop.handle(request("тапни всё подряд")).toList()
+
+        assertEquals(AgentLoop.MAX_BATCH, order.size)
+        val results = gateway.requests[1].toolResults
+        assertEquals(AgentLoop.MAX_BATCH + 3, results.size)
+        assertTrue(results.last().summary, results.last().summary.contains("not attempted"))
+    }
+
+    @Test
+    fun `the middle of a batch is not waited on twice, the end of it is`() = runTest {
+        /*
+         * Every action used to be followed by a second of watching the screen
+         * settle and a walk of the whole view tree — worth it when the model
+         * decides again straight after, wasted when the next step is already
+         * known. Inside a batch the next step is the better witness: typing
+         * only succeeds if the tap opened the field, and if it did not, that
+         * step fails and the whole screen comes back.
+         *
+         * A launch is the exception, and it is checked wherever it sits: the
+         * step after it taps inside the app, so the app has to be in front
+         * first.
+         */
+        val order = mutableListOf<String>()
+        val click = FakeTool(clickSpec, ToolResult.Success("Tapped"), order)
+        val ui = VisibleUi("org.telegram.messenger", "Telegram")
+
+        val (loop, gateway) = loop(
+            tools = listOf(click),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    listOf(
+                        call(1, "click_element", "Чаты"),
+                        call(2, "click_element", "Мама"),
+                        call(3, "click_element", "Сообщение"),
+                    ),
+                ),
+                AgentDecision.Respond("Открыл."),
+            ),
+            ui = ui,
+        )
+
+        loop.handle(request("открой чат с мамой")).toList()
+
+        assertEquals(3, order.size)
+        assertEquals(1, ui.settleWaits)
+
+        val results = gateway.requests[1].toolResults
+        // The last step carries the evidence the model reports from.
+        assertEquals("the screen changed, now showing Telegram", results.last().data["screen"])
+        // The ones before it are not hedged about: the step after each of them
+        // found what it needed on the screen that step produced.
+        assertTrue(results.all { it.verified })
+        assertTrue(results.dropLast(1).none { it.data.containsKey("screen") })
+    }
+
+    @Test
+    fun `a batch that stopped early sends the screen it actually ended on`() = runTest {
+        /*
+         * The screen the model plans from may be the one verification just
+         * looked at, but only when that look came after the last step that ran.
+         * A batch that opened an app and then failed a tap ends on the app's
+         * screen, not on the snapshot taken when it launched — and planning
+         * against a screen the phone has left behind is the failure this loop
+         * keeps coming back to.
+         */
+        val open = FakeTool(
+            openAppSpec,
+            ToolResult.Success("Opened", mapOf("package" to "org.telegram.messenger"), verified = false),
+        )
+        val click = FakeTool(
+            clickSpec,
+            ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, "no such element", recoverable = true),
+        )
+        val ui = VisibleUi("org.telegram.messenger", "Telegram")
+        val (loop, gateway) = loop(
+            tools = listOf(open, click),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    listOf(
+                        call(1, "open_app", "Telegram", key = "app_name"),
+                        call(2, "click_element", "Поиск"),
+                    ),
+                ),
+                AgentDecision.Respond("Открыл, но поиска не нашёл."),
+            ),
+            ui = ui,
+            settings = sharingTheWholeScreen,
+        )
+
+        loop.handle(request("открой телеграм и найди поиск")).toList()
+
+        val screen = requireNotNull(gateway.requests[1].screenContext)
+        assertTrue(screen, screen.contains("Aziz"))
     }
 
     private val sharingTheWholeScreen = AssistantSettings(

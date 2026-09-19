@@ -74,6 +74,34 @@ unit-tested on the JVM without an emulator.
    is not something the app can confirm (§54).
 10. The model is told exactly that, and phrases the reply accordingly (§29).
 
+## What one command costs
+
+A request like "open Telegram, find Мама and write to her" is eight or nine
+actions on the phone. It used to be eight or nine calls to the provider too —
+the loop asked for one step, ran it, and asked again — and each of those calls
+carried the whole system prompt and every tool definition afresh. That is where
+ten cents a command came from, and most of it bought nothing: tapping search and
+typing a name are not decisions, they are the plan the model already had.
+
+Two things changed that, and they are worth keeping in mind together:
+
+- **One answer, several steps.** The model may return a batch of tool calls;
+  `AgentLoop` runs them in order and stops at the first failure, reporting the
+  rest as not attempted. The steps that *are* decisions — which row of the search
+  results is the user's own chat — still end the batch, because that is judgement
+  and judgement needs the screen. `AgentLoop.MAX_BATCH` bounds how far ahead
+  anybody is allowed to plan.
+- **A cache prefix that actually matches.** The tool definitions and the system
+  prompt are six thousand identical tokens on every step; everything that changes
+  — the screen, the clock, the tool results — is sent after them, so they are read
+  back at a tenth of the input price. The screen used to be a second system block,
+  inside the prefix, which broke the match on every single step.
+
+Inside a batch only a launch and the last step wait for the screen to settle. The
+step that follows is the better witness anyway: typing into a search field only
+succeeds if the tap opened it, and if it did not, the step fails and the whole
+screen comes back.
+
 ## Deliberate decisions
 
 **Manual dependency injection.** `AppContainer` wires the graph by hand. With

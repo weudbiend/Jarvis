@@ -89,9 +89,22 @@ func (a *Assistant) DecideStream(
 func (a *Assistant) decide(ctx context.Context, request TurnRequest, onText func(string)) (Decision, error) {
 	model := a.router.Model(request.Tier)
 
+	/*
+	 * The system prompt alone is the system turn, and everything about this
+	 * moment goes after it.
+	 *
+	 * The screen, the time and the recent conversation used to be a second
+	 * system block, which put them inside the part of the request that gets
+	 * cached — and they change on every step, so the cache entry written for
+	 * one step never matched the next. The prompt and the tool definitions are
+	 * six thousand tokens that are byte-for-byte the same on every step of
+	 * every request from every user; sending them ahead of anything that
+	 * changes is what lets them be read back at a tenth of the price instead of
+	 * paid for in full ten times a command.
+	 */
 	messages := []Message{{Role: "system", Content: SystemPrompt(request.Language)}}
 	if context := buildContextBlock(request); context != "" {
-		messages = append(messages, Message{Role: "system", Content: context})
+		messages = append(messages, Message{Role: "user", Content: context})
 	}
 	if request.UserMessage != "" {
 		messages = append(messages, Message{Role: "user", Content: renderUserMessage(request)})

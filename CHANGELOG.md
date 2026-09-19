@@ -4,6 +4,56 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — one answer, several steps
+
+**Why:** a command cost ten to fifteen cents and took half a minute, and the
+reason for both was the same: the loop asked the model for one step at a time and
+paid for the entire prompt again on each. Tapping a search field and typing a
+name are not decisions — they are the plan the model already had — so they are
+now sent together, and the calls to the provider are spent on the steps that
+really are decisions.
+
+### Changed
+
+- **A batch of steps per answer.** `AgentLoop` runs every call of one decision in
+  order and stops at the first that fails, reporting the rest to the model as
+  "not attempted" along with the screen it actually ended on. "Open Telegram, tap
+  search, type мама, submit" is one call to the provider instead of four. Bounded
+  by `AgentLoop.MAX_BATCH` (six), because past that the model is guessing at
+  screens nobody has looked at.
+- **The prompt says when not to batch.** Which row of the results is the user's
+  own chat, whether an album is the soundtrack or a review, what to do about a
+  screen that is not what was expected: those end the batch. Fewer calls must not
+  mean less judgement, and the prompt is explicit that batching is not an excuse
+  to skip a choice.
+- **Half the waiting is gone.** Inside a batch only a launch and the last step
+  wait for the screen to settle — a second and a full view-tree walk each. The
+  step that follows is better evidence than a second look: typing into a search
+  field only succeeds if the tap opened it, and if it did not, that step fails and
+  the real screen comes back.
+- **A cache prefix that matches.** The current screen used to travel as a second
+  system block, which put it inside the cached prefix and broke the match on every
+  step; it is now a user turn after the prompt. The tool definitions and the system
+  prompt — six thousand tokens, identical on every step of every request — are read
+  back at a tenth of the input price instead of paid for in full each time.
+- **No breakpoint on the conversation.** The server keeps no conversation between
+  steps, so the end of the message list is new every time. Marking it wrote a cache
+  entry nothing would ever read, at a quarter more than sending it plainly.
+
+### Not done here
+
+Photos, videos and files still cannot be shared: that needs a media permission the
+app has never declared. The UI has had its layout fixed but not a design pass.
+
+### Tested
+
+`go test ./...` in `backend` (the new tests pin the message layout, the single
+cache breakpoint and the batching rules in the prompt). On the device side, new
+`AgentLoopTest` cases cover: four steps on one answer with two calls to the
+provider, a failure abandoning the rest of the plan, an over-long answer being cut
+off rather than run blind, one settle wait for a three-step batch, and a batch that
+stopped early sending the screen it ended on rather than the one it launched into.
+
 ## Unreleased — an answer where you already are
 
 **Why:** being called by name while Telegram is open and then dragged into a

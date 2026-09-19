@@ -40,6 +40,9 @@ import uz.jarvis.domain.ui.UiSnapshot
  * Responsibilities kept here on purpose:
  *  - try the local interpreter first, so simple commands never hit the network;
  *  - ask the gateway what to do next, with a compact context;
+ *  - run every step of that answer, in order, stopping at the first that fails:
+ *    one answer may plan several steps, which is what makes a three-part request
+ *    cost three calls to the provider instead of fifteen;
  *  - run tool calls through [ToolExecutor], never directly;
  *  - re-observe the screen after actions that claim to change it;
  *  - stop on confirmation, on repeated failure, at the step limit, or when the
@@ -398,11 +401,67 @@ class AgentLoop(
                     val outcomes = mutableListOf<ToolOutcomeMessage>()
                     var needsScreenRefresh = false
 
-                    for (call in decision.calls) {
+                    /*
+                     * The last step of this answer that is allowed to run.
+                     *
+                     * One answer may ask for several steps — open the app, tap
+                     * search, type the name, submit — and they run here in
+                     * order, which is what turned a ten-round request into a
+                     * three-round one. Past a handful the model is no longer
+                     * describing what it knows, it is guessing at screens
+                     * nobody has seen, so the tail is handed back instead of
+                     * run blind.
+                     */
+                    val lastRunnable = minOf(decision.calls.size, MAX_BATCH) - 1
+
+                    /*
+                     * True once a step in this answer has failed.
+                     *
+                     * Everything planned after it is abandoned, not attempted.
+                     * The steps of a batch were planned for one another — type
+                     * into the field the previous tap opened — so carrying on
+                     * past a failure is how a message gets typed into whatever
+                     * happens to be in front instead. The model is told exactly
+                     * where the plan stopped and gets the screen with it.
+                     */
+                    var planAbandoned = false
+
+                    decision.calls.forEachIndexed { index, call ->
+                        if (planAbandoned || index > lastRunnable) {
+                            outcomes += ToolOutcomeMessage(
+                                callId = call.id,
+                                toolName = call.name,
+                                ok = false,
+                                summary = if (planAbandoned) {
+                                    "not attempted: a step before it in the same answer failed, so the " +
+                                        "screen this step was planned for never arrived"
+                                } else {
+                                    "not attempted: at most $MAX_BATCH steps of one answer are run, so " +
+                                        "ask for the rest now you can see where the first ones landed"
+                                },
+                            )
+                            return@forEachIndexed
+                        }
+
                         emit(AgentEvent.ToolStarted(call.name))
                         val record = runTool(call, confirmed = false, executions, seen)
                         trace.recordTool(record, clock.nowEpochMillis())
                         emit(AgentEvent.ToolFinished(record))
+
+                        /*
+                         * Whatever was read before this step is now history.
+                         *
+                         * The screen sent to the model after a batch may be the
+                         * one verification already looked at, but only if that
+                         * look came after the last step that ran. A batch that
+                         * stopped in the middle, or one whose last step needed
+                         * no look, must read the screen fresh — reusing the
+                         * snapshot taken after the launch three steps ago would
+                         * hand the model a screen the phone has left behind, and
+                         * planning against a screen that has moved on is the
+                         * whole failure this loop keeps running into.
+                         */
+                        lastVerifiedScreen = null
 
                         when (val result = record.result) {
                             is ToolResult.NeedsConfirmation -> {
@@ -430,6 +489,7 @@ class AgentLoop(
                             is ToolResult.Failure -> {
                                 consecutiveFailures++
                                 recovering = true
+                                planAbandoned = true
                                 outcomes += ToolOutcomeMessage(
                                     callId = call.id,
                                     toolName = call.name,
@@ -455,25 +515,50 @@ class AgentLoop(
                                 consecutiveFailures = 0
                                 val spec = registry[call.name]?.spec
                                 var data = result.data
-                                val verified = if (spec?.verification == VerificationPolicy.OBSERVE_SCREEN) {
-                                    needsScreenRefresh = true
-                                    // Look at the screen and report what is on it
-                                    // (§12). The evidence travels with the result:
-                                    // "Telegram is in the foreground" is something
-                                    // the model can tell the user, and a bare
-                                    // verified=false is something it can only hedge
-                                    // about.
-                                    val verdict = screenVerifier.verify(result.data["package"])
-                                    lastVerifiedScreen = verdict.snapshot
-                                    data = data + ("screen" to verdict.evidence)
-                                    trace.record(
-                                        stage = AgentTrace.Stage.VERIFY,
-                                        detail = "${call.name} verified=${verdict.verified}: ${verdict.evidence}",
-                                        nowEpochMillis = clock.nowEpochMillis(),
-                                    )
-                                    verdict.verified
-                                } else {
-                                    result.verified
+                                val observesScreen = spec?.verification == VerificationPolicy.OBSERVE_SCREEN
+                                if (observesScreen) needsScreenRefresh = true
+                                // A launch is checked wherever it sits in the
+                                // answer: the step after it taps something
+                                // inside the app, and waiting for the app to be
+                                // in front is what stops that tap landing on
+                                // JARVIS's own window.
+                                val launched = result.data["package"]?.takeIf { it.isNotBlank() }
+                                val verified = when {
+                                    !observesScreen -> result.verified
+
+                                    index == lastRunnable || launched != null -> {
+                                        // Look at the screen and report what is on it
+                                        // (§12). The evidence travels with the result:
+                                        // "Telegram is in the foreground" is something
+                                        // the model can tell the user, and a bare
+                                        // verified=false is something it can only hedge
+                                        // about.
+                                        val verdict = screenVerifier.verify(launched)
+                                        lastVerifiedScreen = verdict.snapshot
+                                        data = data + ("screen" to verdict.evidence)
+                                        trace.record(
+                                            stage = AgentTrace.Stage.VERIFY,
+                                            detail = "${call.name} verified=${verdict.verified}: ${verdict.evidence}",
+                                            nowEpochMillis = clock.nowEpochMillis(),
+                                        )
+                                        verdict.verified
+                                    }
+
+                                    /*
+                                     * A middle step of a batch is verified by the
+                                     * step that follows it, not by a second look.
+                                     *
+                                     * Watching the screen settle costs a second and
+                                     * a walk of the whole tree, and in the middle of
+                                     * a batch it answers a question the next step is
+                                     * about to answer better: typing into the search
+                                     * field only succeeds if the tap opened it, and
+                                     * if it did not, that step fails, the rest is
+                                     * abandoned and the model gets the real screen.
+                                     * So the cheap evidence is the true one here,
+                                     * and the last step is still checked properly.
+                                     */
+                                    else -> true
                                 }
                                 outcomes += ToolOutcomeMessage(
                                     callId = call.id,
@@ -657,6 +742,24 @@ class AgentLoop(
          * looking for sat on the screen it kept re-reading.
          */
         private const val MAX_IDENTICAL_CALLS = 2
+
+        /**
+         * How many steps one answer of the model may ask for.
+         *
+         * A request used to cost ten to twenty calls to the provider because
+         * the loop asked for one step at a time and paid for the whole prompt
+         * again on each — around ten cents a command, which at a hundred
+         * commands a day is a bill nobody would keep paying. Most of those
+         * steps were not decisions at all: tap search, type a name, submit.
+         * Sent together they cost one call, and the ones that are decisions —
+         * which row is the right chat — still get their own.
+         *
+         * Six, because that is roughly the longest stretch of a real request
+         * that is genuinely known in advance. Past it the model is describing
+         * screens nobody has seen, and a wrong guess at step seven undoes the
+         * six that worked.
+         */
+        const val MAX_BATCH = 6
 
         /**
          * How far back a repeat still counts.

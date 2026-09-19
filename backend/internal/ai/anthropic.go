@@ -102,27 +102,29 @@ func (c *AnthropicClient) params(request ChatRequest) anthropic.MessageNewParams
 		params.MaxTokens = 1024
 	}
 	if len(system) > 0 {
-		// Marking the last system block caches the system prompt and the tool
-		// definitions together, since tools render before the system prompt.
-		// Below a model's minimum prefix this silently does nothing — it is
-		// 4096 tokens on Haiku 4.5 — so treat it as free insurance for when the
-		// prompt grows rather than as a saving we already have.
+		/*
+		 * One breakpoint, at the end of the system turn.
+		 *
+		 * Tools render before the system prompt, so this one mark caches both:
+		 * the tool definitions and the prompt, together six thousand tokens
+		 * that do not change between steps, between requests, or between users.
+		 * Every step after the first reads them back at a tenth of the input
+		 * price, which on a command that takes three steps is most of the bill.
+		 *
+		 * It only works because nothing that changes is sent before this point.
+		 * The screen, the clock and the tool results are all in the messages
+		 * that follow — see the Assistant's decide method, where a second
+		 * system block holding the current screen used to sit and quietly break
+		 * the match on every step.
+		 *
+		 * There is no second breakpoint. The server keeps no conversation: each
+		 * step arrives with a fresh screen and the previous step's results, so
+		 * the tail is new every time and marking it would buy a cache entry
+		 * nothing will ever read, at a quarter more than sending it plainly.
+		 */
 		system[len(system)-1].CacheControl = anthropic.NewCacheControlEphemeralParam()
 		params.System = system
 	}
-	/*
-	 * A second breakpoint at the end of the conversation.
-	 *
-	 * One request is not one question. A request like "open Telegram and write
-	 * to Мама" is ten or more steps, each its own call carrying everything that
-	 * came before it plus a fresh screen — so the tenth step pays for the first
-	 * nine all over again. Marking the end of the conversation means every step
-	 * after the first reads that history back at a tenth of the price instead.
-	 *
-	 * The breakpoint goes on the last block of the last message because the
-	 * cache matches on a prefix: the next step appends to exactly this point.
-	 */
-	cacheConversation(params.Messages)
 	if request.Temperature > 0 && acceptsSampling(request.Model) {
 		params.Temperature = anthropic.Float(float64(request.Temperature))
 	}
@@ -130,30 +132,6 @@ func (c *AnthropicClient) params(request ChatRequest) anthropic.MessageNewParams
 		params.Tools = tools
 	}
 	return params
-}
-
-// cacheConversation marks the end of the message list as a cache breakpoint.
-//
-// Silent when there is nothing to mark, and silent below a model's minimum
-// cacheable prefix — which is the right behaviour either way: a prefix too
-// short to cache is also too short to be worth caching.
-func cacheConversation(messages []anthropic.MessageParam) {
-	if len(messages) == 0 {
-		return
-	}
-	blocks := messages[len(messages)-1].Content
-	if len(blocks) == 0 {
-		return
-	}
-	last := &blocks[len(blocks)-1]
-	switch {
-	case last.OfText != nil:
-		last.OfText.CacheControl = anthropic.NewCacheControlEphemeralParam()
-	case last.OfImage != nil:
-		last.OfImage.CacheControl = anthropic.NewCacheControlEphemeralParam()
-	case last.OfToolResult != nil:
-		last.OfToolResult.CacheControl = anthropic.NewCacheControlEphemeralParam()
-	}
 }
 
 // modelsWithoutSampling are the model families that removed temperature, top_p
