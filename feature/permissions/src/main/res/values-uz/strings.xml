@@ -6,7 +6,7 @@
     <string name="permission_state_blocked">Bloklangan — sozlamalardan yoqing</string>
     <string name="permission_state_unsupported">Bu qurilmada mavjud emas</string>
     <string name="permission_state_not_running">Yoqilgan, lekin xizmat ishlamayapti</string>
-    <string name="permission_hint_not_running">Tugma allaqachon yoqilgan. Uni o\'chirib, qayta yoqing; yana to\'xtasa, yangi to\'plamni o\'rnating.</string>
+    <string name="permission_hint_not_running">Tugma allaqachon yoqilgan, lekin Android xizmatni baribir to‘xtatgan. Uni o‘chirib, qayta yoqing — xizmat darhol qaytadi. Har yangilanishdan keyin takrorlanmasligi uchun avtoishga tushishga ruxsat bering va batareya cheklovlarini olib tashlang: Xiaomi va Blackshark’da bu Sozlamalar → Ilovalar → JARVIS → Avtoishga tushirish yoqilgan va Batareyani tejash → Cheklovlarsiz.</string>
     <string name="permission_action_allow">Ruxsat berish</string>
     <string name="permission_action_settings">Sozlamalarni ochish</string>
 

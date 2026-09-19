@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="assistant_missing_capabilities">JARVIS needs %1$s to act on your device.</string>
-    <string name="assistant_stopped_capabilities">%1$s is switched on, but Android has stopped it — this happens after an app update. Turn it off and on again in Android settings.</string>
+    <string name="assistant_stopped_capabilities">%1$s is switched on, but Android has stopped it — this happens after an app update, and after the phone kills the app to save battery. Turn it off and on again in Android settings; the Permission Centre says how to stop it coming back.</string>
     <string name="assistant_open_permission_center">Open the Permission Center</string>
     <string name="assistant_idle_hint">Ask me to open something, read your notifications, or send a message.</string>
     <string name="assistant_running_tool">running %1$s…</string>

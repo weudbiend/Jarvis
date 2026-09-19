@@ -6,7 +6,7 @@
     <string name="permission_state_blocked">Заблокировано — включите в настройках</string>
     <string name="permission_state_unsupported">Недоступно на этом устройстве</string>
     <string name="permission_state_not_running">Включено, но служба не запущена</string>
-    <string name="permission_hint_not_running">Переключатель уже включён. Выключите и включите его снова; если служба снова остановится, установите свежую сборку.</string>
+    <string name="permission_hint_not_running">Переключатель уже включён, а служба всё равно остановлена. Выключите и включите его — служба вернётся сразу. Чтобы это не повторялось после каждого обновления: разрешите автозапуск и снимите ограничения батареи. На Xiaomi и Blackshark это Настройки → Приложения → JARVIS → Автозапуск включить, и Экономия батареи → Без ограничений.</string>
     <string name="permission_action_allow">Разрешить</string>
     <string name="permission_action_settings">Открыть настройки</string>
 

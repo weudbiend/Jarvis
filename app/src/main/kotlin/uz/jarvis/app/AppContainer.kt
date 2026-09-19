@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import uz.jarvis.core.accessibility.AccessibilityController
@@ -136,7 +137,21 @@ class AppContainer(private val context: Context) {
         voiceInteractionServiceClass = JarvisVoiceInteractionService::class.java,
     )
 
-    val permissionState: StateFlow<List<PermissionStatus>> = permissionManager.state
+    /**
+     * Permission state that reacts the moment the accessibility service binds.
+     *
+     * The manager reads the system's settings when something asks it to, which
+     * means the screen kept saying "Android stopped the service" for as long as
+     * nobody went away and came back — including right after the user had gone
+     * and switched it on. The service publishes its own connection, so the
+     * screen follows that instead of waiting to be asked.
+     */
+    val permissionState: StateFlow<List<PermissionStatus>> =
+        combine(
+            permissionManager.state,
+            JarvisAccessibilityService.Connection.isConnected,
+        ) { statuses, _ -> permissionManager.snapshot() }
+            .stateIn(appScope, SharingStarted.Eagerly, permissionManager.state.value)
 
     private val connectivity = NetworkConnectivity(context)
 

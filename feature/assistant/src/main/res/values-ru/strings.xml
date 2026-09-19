@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="assistant_missing_capabilities">Чтобы действовать на устройстве, JARVIS нужен доступ: %1$s.</string>
-    <string name="assistant_stopped_capabilities">Доступ «%1$s» включён, но Android остановил службу — так бывает после обновления приложения. Выключите и снова включите её в настройках Android.</string>
+    <string name="assistant_stopped_capabilities">Доступ «%1$s» включён, но Android остановил службу — так бывает после обновления приложения и когда телефон выгружает его ради батареи. Выключите и снова включите её в настройках Android; в Центре разрешений написано, как сделать, чтобы это не повторялось.</string>
     <string name="assistant_open_permission_center">Открыть Центр разрешений</string>
     <string name="assistant_idle_hint">Попросите открыть приложение, прочитать уведомления или отправить сообщение.</string>
     <string name="assistant_running_tool">выполняю %1$s…</string>
