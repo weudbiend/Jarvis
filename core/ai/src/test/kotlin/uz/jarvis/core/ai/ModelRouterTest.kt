@@ -72,8 +72,31 @@ class ModelRouterTest {
     }
 
     @Test
-    fun `later steps keep the reasoning model`() {
+    fun `carrying out a plan uses the cheap model`() {
+        // Deciding what to do is the hard step; "here is the screen, take the
+        // next step" is not, and a ten-step request made of ten expensive calls
+        // is most of what this costs to run.
         val tier = router.route(userMessage = null, handledLocally = false, involvesScreenshot = false, stepIndex = 3)
+        assertEquals(ModelTier.FAST, tier)
+    }
+
+    @Test
+    fun `a turn that has gone wrong gets judgement back`() {
+        val tier = router.route(
+            userMessage = null,
+            handledLocally = false,
+            involvesScreenshot = false,
+            stepIndex = 3,
+            recovering = true,
+        )
+        assertEquals(ModelTier.REASONING, tier)
+    }
+
+    @Test
+    fun `the first step is never the cheap one`() {
+        // Whatever else changes, understanding the request is worth paying for:
+        // a command read wrongly costs another whole turn.
+        val tier = router.route("открой телеграм и напиши маме", handledLocally = false, involvesScreenshot = false, stepIndex = 0)
         assertEquals(ModelTier.REASONING, tier)
     }
 }

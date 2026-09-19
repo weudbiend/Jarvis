@@ -257,6 +257,15 @@ class AgentLoop(
         val deviceContext = contextBuilder.deviceContext(settings, request.channel)
         var consecutiveFailures = 0
 
+        /*
+         * Whether anything has gone wrong in this turn yet.
+         *
+         * Unlike [consecutiveFailures] this never resets: a turn that has hit
+         * one problem is a turn where the screen was not what was expected, and
+         * the cheap model is not the one to work out why.
+         */
+        var recovering = false
+
         for (step in 0 until maxSteps) {
             if (clock.nowEpochMillis() >= deadline) {
                 trace.record(AgentTrace.Stage.FAILURE, "time budget exhausted", clock.nowEpochMillis())
@@ -290,6 +299,7 @@ class AgentLoop(
                     involvesScreenshot = toolResults.any { it.toolName == "take_screenshot" },
                     stepIndex = step,
                     transcriptAmbiguous = request.alternatives.isNotEmpty(),
+                    recovering = recovering,
                 ),
                 stepIndex = step,
                 // Only on the first step: after that the model is reacting to
@@ -415,6 +425,7 @@ class AgentLoop(
 
                             is ToolResult.Failure -> {
                                 consecutiveFailures++
+                                recovering = true
                                 outcomes += ToolOutcomeMessage(
                                     callId = call.id,
                                     toolName = call.name,
@@ -654,7 +665,17 @@ class AgentLoop(
          * exists so a confused agent stops rather than loops (§28); it should
          * not be the reason an ordinary three-part request is abandoned halfway.
          */
-        const val DEFAULT_MAX_STEPS = 16
+        /*
+         * Sixteen became twenty when half the steps stopped being wasted.
+         *
+         * Most of a request's budget used to go on read_screen calls asking for
+         * a screen that had already been sent, so a three-part request ran out
+         * somewhere in the middle and the user retyped it. With those gone and
+         * repeats refused, twenty steps of real work is further than sixteen
+         * ever reached — and costs less, because all but the first go to the
+         * fast model.
+         */
+        const val DEFAULT_MAX_STEPS = 20
 
         /**
          * One request may occupy the device for this long at most (§28).

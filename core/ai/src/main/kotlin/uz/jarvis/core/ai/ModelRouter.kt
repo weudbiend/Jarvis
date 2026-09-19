@@ -27,11 +27,34 @@ class ModelRouter {
         stepIndex: Int,
         /** True when the recogniser offered more than one reading of the utterance. */
         transcriptAmbiguous: Boolean = false,
+        /**
+         * True once something in this turn has gone wrong.
+         *
+         * Being cheap is for steps that are going to plan. The moment one does
+         * not — a tap that found nothing, a screen that is not what was
+         * expected — the turn needs judgement again, and it keeps it for the
+         * rest of the turn rather than flipping back and forth.
+         */
+        recovering: Boolean = false,
     ): ModelTier = when {
         handledLocally -> ModelTier.LOCAL
         involvesScreenshot -> ModelTier.VISION
-        // Once a plan is running, keep the reasoning model: it holds the thread.
-        stepIndex > 0 -> ModelTier.REASONING
+        /*
+         * Carrying out a plan is not the same work as making one.
+         *
+         * The first step is the hard one: it has to understand a sentence that
+         * came through a speech recogniser and decide what the whole turn will
+         * do. Everything after it is "here is the screen, here is the plan,
+         * take the next step" — mechanical, and the fast model does it. A ten
+         * step request is then one expensive call and nine cheap ones instead
+         * of ten expensive ones, which is most of the difference between a
+         * toy's running cost and a tool's.
+         *
+         * The escape hatch is [recovering]: the moment a step fails, judgement
+         * is needed and the rest of the turn gets it.
+         */
+        stepIndex > 0 && recovering -> ModelTier.REASONING
+        stepIndex > 0 -> ModelTier.FAST
         userMessage == null -> ModelTier.REASONING
         // Choosing between readings of a misheard sentence is judgement, not
         // lookup, and it is the step that decides what the whole turn does.
