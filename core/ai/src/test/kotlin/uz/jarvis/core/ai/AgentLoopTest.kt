@@ -997,6 +997,71 @@ class AgentLoopTest {
         assertEquals(2, gateway.requests.size)
     }
 
+    @Test
+    fun `a step the model made conditional is skipped without asking anybody`() = runTest {
+        /*
+         * The whole point of conditions: "go back, unless we are already on the
+         * chat list" is decided here, against the screen, for nothing — instead
+         * of costing a call to the provider to look and decide. The steps after
+         * it still run, because a skipped step is the plan working.
+         */
+        val order = mutableListOf<String>()
+        val back = FakeTool(
+            ToolSpec(name = "press_back", description = "Back", verification = VerificationPolicy.OBSERVE_SCREEN),
+            ToolResult.Success("Went back"),
+            order,
+        )
+        val click = FakeTool(clickSpec, ToolResult.Success("Tapped"), order)
+
+        val (loop, gateway) = loop(
+            tools = listOf(back, click),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    listOf(
+                        ToolCall("1", "press_back", buildJsonObject { put("unless_screen_has", "Chats") }),
+                        call(2, "click_element", "Aziz"),
+                    ),
+                ),
+                AgentDecision.Respond("Открыл."),
+            ),
+            // The screen this fake shows has screenTitle "Chats".
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        loop.handle(request("открой чат с Азизом")).toList()
+
+        assertEquals(listOf("click_element"), order)
+        assertTrue(back.calls.isEmpty())
+        val skipped = gateway.requests[1].toolResults.first()
+        assertEquals("press_back", skipped.toolName)
+        assertTrue(skipped.ok)
+        assertTrue(skipped.summary, skipped.summary.contains("not needed"))
+    }
+
+    @Test
+    fun `a condition that holds lets the step run, without reaching the tool`() = runTest {
+        val back = FakeTool(
+            ToolSpec(name = "press_back", description = "Back", verification = VerificationPolicy.OBSERVE_SCREEN),
+            ToolResult.Success("Went back"),
+        )
+        val (loop, _) = loop(
+            tools = listOf(back),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    listOf(ToolCall("1", "press_back", buildJsonObject { put("when_screen_has", "Chats") })),
+                ),
+                AgentDecision.Respond("Вернулся."),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        loop.handle(request("вернись назад")).toList()
+
+        assertEquals(1, back.calls.size)
+        // The tool never sees the condition: it takes a target and acts.
+        assertTrue(back.calls.single().toString(), back.calls.single().asMap().isEmpty())
+    }
+
     private val sharingTheWholeScreen = AssistantSettings(
         privacy = PrivacySettings(minimiseDataSentToCloud = false),
     )

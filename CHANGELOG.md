@@ -4,6 +4,54 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — the plan includes the surprises
+
+**Why:** "он открыл Telegram, там был другой чат, и он не догадался нажать
+Назад". Deciding that needed a whole extra call to the provider — act, look,
+decide — and the model is perfectly capable of deciding it in advance.
+
+### Added
+
+- **Conditional steps.** Any step of a plan may carry `when_screen_has` or
+  `unless_screen_has`. The device checks it against the screen in front of it at
+  the moment that step comes round, and skips the step when it does not hold —
+  no model call, no round trip. `press_back {"unless_screen_has": "Чаты"}`
+  followed by the search and the name is one answer that copes with an app
+  opening wherever it likes. The conditions are written by the model for this
+  request, not by us for every request, which is the difference between a plan
+  and a macro. A skipped step is the plan working: the steps after it still run.
+- **A dropped recognition session is rescued.** The recogniser can report good
+  words along the way and then end with "no match" — it heard the sentence,
+  watched the silence after it, and decided it never had one. The user watches
+  their own command appear in the panel and be answered with "I didn't catch
+  that". What was heard is now submitted instead, when it is long enough to be a
+  request.
+
+### Changed
+
+- **The strongest model does the thinking.** Opus 5 replaces Sonnet 5 on the
+  reasoning and vision tiers. The arithmetic changed with the call count: when a
+  request was fifteen calls the model had to be cheap, and at two or three the
+  question is which model gets it right the first time. It is one environment
+  variable — `JARVIS_MODEL_REASONING` — in either direction, and the deployment
+  guide carries the honest cost of both.
+- **Effort is set to medium on the models that take one**, so that thinking —
+  which is billed as output, and on Opus is the most expensive thing in the
+  request — stays proportionate to a step that says "read this screen, write the
+  next few taps". Never sent to Haiku 4.5, which returns a 400 for it.
+- **8000 output tokens instead of 1200.** Reasoning tokens count against that
+  ceiling, so a model that thinks before it answers would have hit it in the
+  middle of planning the first step. Nobody is billed for room, only for what is
+  written.
+
+### Tested
+
+`go test ./...` in `backend`, including the new guard on which models may be
+sent an effort level. New device-side tests: a conditional step is skipped
+without a model call and the steps after it still run; a condition that holds
+runs the step and never reaches the tool; conditions match loosely, and an
+unreadable screen lets the step run rather than stalling the request.
+
 ## Unreleased — eyes first, then one call per command
 
 **Why:** a diagnostics report where every single `read_screen` came back "No

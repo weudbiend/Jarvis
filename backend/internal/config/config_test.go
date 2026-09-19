@@ -33,7 +33,10 @@ func TestProviderFollowsTheKeyThatIsSet(t *testing.T) {
 	if cfg.ModelFast != "claude-haiku-4-5" {
 		t.Errorf("fast model = %q", cfg.ModelFast)
 	}
-	if cfg.ModelReasoning != "claude-sonnet-5" || cfg.ModelVision != "claude-sonnet-5" {
+	// The strongest model plans, because a request is two or three calls now
+	// rather than fifteen — the question stopped being "which model can we
+	// afford often" and became "which model gets it right first time".
+	if cfg.ModelReasoning != "claude-opus-5" || cfg.ModelVision != "claude-opus-5" {
 		t.Errorf("reasoning/vision = %q/%q", cfg.ModelReasoning, cfg.ModelVision)
 	}
 	if !cfg.AIConfigured() {
@@ -96,7 +99,7 @@ func TestNamedModelsOverrideTheDefaults(t *testing.T) {
 	if cfg.ModelFast != "claude-sonnet-5" {
 		t.Errorf("fast model = %q", cfg.ModelFast)
 	}
-	if cfg.ModelReasoning != "claude-sonnet-5" {
+	if cfg.ModelReasoning != "claude-opus-5" {
 		t.Errorf("reasoning model = %q, the untouched tier should keep its default", cfg.ModelReasoning)
 	}
 }

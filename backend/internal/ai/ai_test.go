@@ -205,6 +205,30 @@ func TestOnlyTheUnchangingPrefixIsMarkedForCaching(t *testing.T) {
 	}
 }
 
+// TestEffortOnlyGoesToModelsThatTakeIt pins the other half of the model-tier
+// split: the reasoning models think before they answer and take an effort
+// level, and Haiku 4.5 — still the right model for a greeting — returns a 400
+// for the same field. A 400 here is not a worse answer, it is the whole tier
+// reporting itself unavailable, which is how a working assistant became "the
+// model is unavailable" once before.
+func TestEffortOnlyGoesToModelsThatTakeIt(t *testing.T) {
+	client := NewAnthropicClient("sk-ant-test", "")
+
+	for _, model := range []string{"claude-opus-5", "claude-sonnet-5", "claude-opus-4-8"} {
+		params := client.params(ChatRequest{Model: model})
+		if params.OutputConfig.Effort == "" {
+			t.Errorf("%s: no effort was sent to a model that takes one", model)
+		}
+	}
+
+	for _, model := range []string{"claude-haiku-4-5", "gpt-4o-mini"} {
+		params := client.params(ChatRequest{Model: model})
+		if params.OutputConfig.Effort != "" {
+			t.Errorf("%s: effort was sent to a model that rejects it", model)
+		}
+	}
+}
+
 // TestSystemPromptTellsTheModelToBatchSteps pins the instruction that turned a
 // command from ten calls to the provider into three. Without it the model asks
 // for one step at a time and pays for the whole prompt again on each.

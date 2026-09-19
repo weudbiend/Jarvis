@@ -141,6 +141,22 @@ func (c *AnthropicClient) params(request ChatRequest) anthropic.MessageNewParams
 	if request.Temperature > 0 && acceptsSampling(request.Model) {
 		params.Temperature = anthropic.Float(float64(request.Temperature))
 	}
+	/*
+	 * How hard the model is asked to think before it answers.
+	 *
+	 * The models that reason do it by default now, and thinking is billed as
+	 * output — on Opus that is the most expensive thing in the request. Medium
+	 * is the setting that fits this work: a step here is "read this screen,
+	 * write the next few taps", which wants judgement rather than a long
+	 * deliberation. The tier that plans the whole request gets it too, because
+	 * it is the same size of question asked once rather than ten times.
+	 *
+	 * Sent only to models that take it: on Haiku 4.5 and older models it is a
+	 * 400, and a 400 here is the whole assistant reporting itself unavailable.
+	 */
+	if effort := effortFor(request.Model); effort != "" {
+		params.OutputConfig = anthropic.OutputConfigParam{Effort: effort}
+	}
 	if tools := anthropicTools(request.Tools); len(tools) > 0 {
 		params.Tools = tools
 	}
@@ -178,6 +194,27 @@ func acceptsSampling(model string) bool {
 		}
 	}
 	return true
+}
+
+// modelsWithEffort are the families that accept output_config.effort.
+//
+// Everything from the 4.6 generation onwards. Older models — Haiku 4.5 among
+// them, which is still the right model for a greeting — reject the field
+// outright, and a rejected field is not a degraded answer but a dead tier.
+var modelsWithEffort = []string{
+	"claude-opus-5", "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8",
+	"claude-sonnet-5", "claude-sonnet-4-6",
+	"claude-fable-5", "claude-mythos-5",
+}
+
+// effortFor returns the effort level to send, or "" to send none.
+func effortFor(model string) anthropic.OutputConfigEffort {
+	for _, family := range modelsWithEffort {
+		if strings.HasPrefix(model, family) {
+			return anthropic.OutputConfigEffortMedium
+		}
+	}
+	return ""
 }
 
 // splitSystem lifts the system turns out of the message list, because the

@@ -468,8 +468,36 @@ class AgentLoop(
                             return@forEachIndexed
                         }
 
-                        emit(AgentEvent.ToolStarted(call.name))
-                        val record = runTool(call, confirmed = false, executions, seen)
+                        /*
+                         * A step the model made conditional on the screen.
+                         *
+                         * "Go back, unless we are already on the chat list" is
+                         * a decision that used to need its own call to the
+                         * provider: act, look, decide. Written into the plan it
+                         * costs one look at the tree, here on the device, and
+                         * the whole request still fits in a single answer. A
+                         * step skipped this way is the plan working, not a
+                         * failure — so it does not abandon what comes after it.
+                         */
+                        val guard = StepGuard.from(call.arguments)
+                        if (guard != null && !guard.allows(screenTextNow())) {
+                            outcomes += ToolOutcomeMessage(
+                                callId = call.id,
+                                toolName = call.name,
+                                ok = true,
+                                summary = "not needed: ${guard.explain()}",
+                            )
+                            trace.record(
+                                stage = AgentTrace.Stage.PLAN,
+                                detail = "skipped ${call.name}: ${guard.explain()}",
+                                nowEpochMillis = clock.nowEpochMillis(),
+                            )
+                            return@forEachIndexed
+                        }
+                        val step = if (guard == null) call else call.copy(arguments = StepGuard.strip(call.arguments))
+
+                        emit(AgentEvent.ToolStarted(step.name))
+                        val record = runTool(step, confirmed = false, executions, seen)
                         trace.recordTool(record, clock.nowEpochMillis())
                         emit(AgentEvent.ToolFinished(record))
 
@@ -502,7 +530,7 @@ class AgentLoop(
                                             executions = executions,
                                             pendingConfirmation = PendingConfirmation(
                                                 action = result.action,
-                                                call = call,
+                                                call = step,
                                                 createdAtEpochMillis = clock.nowEpochMillis(),
                                             ),
                                         ),
@@ -728,6 +756,21 @@ class AgentLoop(
                 else -> false
             }
         }
+    }
+
+    /**
+     * The screen as text, for a condition to be checked against.
+     *
+     * A walk of the view tree, on the device, costing no call to anybody. An
+     * unreadable screen answers with nothing, which fails a `when_screen_has`
+     * and passes an `unless_screen_has` — the safe way round: a step the model
+     * asked for happens unless the screen actively says it is unnecessary.
+     */
+    private suspend fun screenTextNow(): String {
+        if (!uiObserver.isConnected) return ""
+        val snapshot = runCatching { uiObserver.snapshot() }.getOrNull() ?: return ""
+        if (snapshot.empty) return ""
+        return snapshot.toPromptText()
     }
 
     private suspend fun runTool(

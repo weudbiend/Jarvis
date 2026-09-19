@@ -126,11 +126,20 @@ func (a *Assistant) decide(ctx context.Context, request TurnRequest, onText func
 		Messages:    messages,
 		Tools:       tools,
 		Temperature: 0.2,
-		// 600 was enough for a sentence and a tool call, and not enough for a
-		// turn that calls several tools with real arguments — those came back
-		// truncated, which reaches the device as a malformed argument list and
-		// then as a failure the user sees.
-		MaxTokens: 1200,
+		/*
+		 * Room to think, then to answer.
+		 *
+		 * 600 was enough for a sentence and a tool call, and not enough for a
+		 * turn that calls several tools with real arguments — those came back
+		 * truncated, which reaches the device as a malformed argument list and
+		 * then as a failure the user sees. 1200 was enough until the models
+		 * started thinking before they answer: reasoning tokens count against
+		 * this ceiling, so a request that plans six steps would hit it in the
+		 * middle of working out the first one.
+		 *
+		 * Nobody is billed for room, only for what is written.
+		 */
+		MaxTokens: 8000,
 	}
 
 	var response ChatResponse

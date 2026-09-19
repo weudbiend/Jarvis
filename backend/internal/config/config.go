@@ -129,7 +129,23 @@ func resolveProvider(cfg Config) string {
 // and for screenshots.
 func defaultModels(provider string) (fast, reasoning, vision string) {
 	if provider == ProviderAnthropic {
-		return "claude-haiku-4-5", "claude-sonnet-5", "claude-sonnet-5"
+		/*
+		 * The strongest model does the thinking, because there is so little
+		 * thinking left to pay for.
+		 *
+		 * A request used to be ten or fifteen calls, and the model that made
+		 * them had to be cheap or the phone was unaffordable. It is two or
+		 * three now, so the question changed: not "which model can we afford
+		 * fifteen times", but "which model gets it right the first time". Opus
+		 * 5 is two and a half times Sonnet per token and thinks before it
+		 * answers, which is exactly what a plan written for a screen nobody has
+		 * seen yet needs.
+		 *
+		 * Both are one environment variable away — JARVIS_MODEL_REASONING —
+		 * and the honest arithmetic is in the deployment guide. Haiku stays on
+		 * greetings, where there is nothing to work out.
+		 */
+		return "claude-haiku-4-5", "claude-opus-5", "claude-opus-5"
 	}
 	return "gpt-4o-mini", "gpt-4o", "gpt-4o"
 }

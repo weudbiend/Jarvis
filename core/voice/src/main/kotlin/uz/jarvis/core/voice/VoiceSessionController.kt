@@ -320,14 +320,27 @@ class VoiceSessionController(
             error = null,
         )
         var outcome: ListenOutcome? = null
+        /*
+         * The last thing the recogniser thought it heard.
+         *
+         * A session can end with ERROR_NO_MATCH after having reported perfectly
+         * good words along the way: the recogniser keeps listening, hears the
+         * silence at the end, and decides it never had a result — throwing away
+         * a sentence it had already shown on screen. The user then watches
+         * their own command appear in the panel and be answered with "I didn't
+         * catch that", which is the most infuriating way to lose a request.
+         */
+        var lastPartial = ""
         speechRecognizer.listen(settings.language.tag).collect { event ->
             when (event) {
                 is SpeechEvent.ReadyForSpeech -> Unit
                 is SpeechEvent.RmsChanged ->
                     _state.value = _state.value.copy(inputLevel = event.rms)
 
-                is SpeechEvent.PartialTranscript ->
+                is SpeechEvent.PartialTranscript -> {
+                    lastPartial = event.text
                     _state.value = _state.value.copy(partialTranscript = event.text)
+                }
 
                 is SpeechEvent.FinalTranscript -> {
                     outcome = Heard
@@ -339,13 +352,30 @@ class VoiceSessionController(
                 }
 
                 is SpeechEvent.Error -> {
-                    // What to tell the user is the caller's decision: it is the
-                    // one that knows whether another attempt is coming.
-                    outcome = Ended(event)
-                    _state.value = _state.value.copy(
-                        microphone = MicrophoneState.IDLE,
-                        partialTranscript = "",
-                    )
+                    val heard = lastPartial.trim()
+                    val silence = event.reason == SpeechError.NO_MATCH ||
+                        event.reason == SpeechError.SPEECH_TIMEOUT
+                    if (silence && heard.length >= MIN_RESCUED_LENGTH) {
+                        // Words were heard; the recogniser simply would not
+                        // commit to them. They are a better answer than "I
+                        // didn't catch that" to somebody who just watched them
+                        // appear on screen.
+                        logger.debug(TAG, "Rescuing what was heard before the recogniser gave up")
+                        outcome = Heard
+                        _state.value = _state.value.copy(
+                            microphone = MicrophoneState.IDLE,
+                            partialTranscript = "",
+                        )
+                        submit(heard, InputChannel.VOICE)
+                    } else {
+                        // What to tell the user is the caller's decision: it is
+                        // the one that knows whether another attempt is coming.
+                        outcome = Ended(event)
+                        _state.value = _state.value.copy(
+                            microphone = MicrophoneState.IDLE,
+                            partialTranscript = "",
+                        )
+                    }
                 }
             }
         }
@@ -569,6 +599,15 @@ class VoiceSessionController(
 
         /** Long enough for the platform to release the microphone cleanly. */
         const val BETWEEN_CHANCES_MILLIS = 400L
+
+        /**
+         * How much must have been heard before a dropped session is rescued.
+         *
+         * Long enough that a syllable picked out of passing noise is not
+         * submitted as a command; short enough that "Телеграм", which is a
+         * whole request, survives.
+         */
+        const val MIN_RESCUED_LENGTH = 4
     }
 }
 
