@@ -32,6 +32,7 @@ import uz.jarvis.domain.tool.ToolExecutionRecord
 import uz.jarvis.domain.tool.ToolResult
 import uz.jarvis.domain.tool.VerificationPolicy
 import uz.jarvis.domain.ui.UiObserver
+import uz.jarvis.domain.ui.UiSnapshot
 
 /**
  * The plan → act → observe → verify loop (master instruction §11, §12, §28).
@@ -266,6 +267,9 @@ class AgentLoop(
          */
         var recovering = false
 
+        /** The screen verification last looked at, so the step need not look again. */
+        var lastVerifiedScreen: UiSnapshot? = null
+
         for (step in 0 until maxSteps) {
             if (clock.nowEpochMillis() >= deadline) {
                 trace.record(AgentTrace.Stage.FAILURE, "time budget exhausted", clock.nowEpochMillis())
@@ -460,6 +464,7 @@ class AgentLoop(
                                     // verified=false is something it can only hedge
                                     // about.
                                     val verdict = screenVerifier.verify(result.data["package"])
+                                    lastVerifiedScreen = verdict.snapshot
                                     data = data + ("screen" to verdict.evidence)
                                     trace.record(
                                         stage = AgentTrace.Stage.VERIFY,
@@ -510,7 +515,14 @@ class AgentLoop(
                     // In full from here on: something is being acted on now, so
                     // the elements are what a tool needs (§55), which is the
                     // line the privacy setting draws.
-                    screenContext = contextBuilder.screenContext(uiObserver, ScreenDetail.FULL)
+                    screenContext = contextBuilder.screenContext(
+                        uiObserver,
+                        ScreenDetail.FULL,
+                        // Whatever verification just read. Reading it twice per
+                        // step was a tenth of a second and a whole tree walk
+                        // for a screen that had not moved in between.
+                        alreadyRead = lastVerifiedScreen,
+                    )
                     if (needsScreenRefresh || screenContext != null) {
                         trace.record(
                             stage = AgentTrace.Stage.OBSERVE,

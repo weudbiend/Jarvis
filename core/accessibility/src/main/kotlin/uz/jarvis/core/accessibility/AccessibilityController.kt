@@ -512,10 +512,10 @@ class AccessibilityController(
         const val MAX_ELEMENTS = 80
         const val MAX_DEPTH = 40
         const val MAX_ANCESTOR_HOPS = 5
-        const val POST_ACTION_SETTLE_MILLIS = 350L
+        const val POST_ACTION_SETTLE_MILLIS = 250L
 
         /** How long a list takes to finish moving before it is worth reading. */
-        const val SCROLL_SETTLE_MILLIS = 450L
+        const val SCROLL_SETTLE_MILLIS = 350L
 
         /** How far down the screen something can be and still be its title, in percent. */
         const val TITLE_BAND = 15
@@ -525,7 +525,7 @@ class AccessibilityController(
 
         /** How many times to ask for a readable window before giving up. */
         const val ROOT_ATTEMPTS = 4
-        const val ROOT_RETRY_MILLIS = 250L
+        const val ROOT_RETRY_MILLIS = 180L
         const val DEFAULT_GESTURE_MILLIS = 250L
         const val MIN_MATCH_SCORE = 0.55
         const val RESOURCE_ID_WEIGHT = 1.0

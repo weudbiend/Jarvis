@@ -148,6 +148,15 @@ class ScreenVerifier(
          * seconds. The old limit was one glance after 1.2s, which called those
          * launches failures and stopped multi-step requests at the first step.
          */
-        const val DEFAULT_APPEAR_MILLIS = 8_000L
+        /*
+         * Four seconds, not eight.
+         *
+         * This is the wait for a launched app to reach the foreground, and it
+         * is spent in full whenever the answer is no. A cold start that has not
+         * drawn in four seconds is a failure worth reporting rather than
+         * something worth waiting another four for, and eight seconds of
+         * standing still is a third of a whole request.
+         */
+        const val DEFAULT_APPEAR_MILLIS = 4_000L
     }
 }

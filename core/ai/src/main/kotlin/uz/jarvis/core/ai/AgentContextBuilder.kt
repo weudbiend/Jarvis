@@ -6,6 +6,7 @@ import uz.jarvis.domain.memory.MemoryEntry
 import uz.jarvis.domain.memory.ShortTermContext
 import uz.jarvis.domain.settings.AssistantSettings
 import uz.jarvis.domain.ui.UiObserver
+import uz.jarvis.domain.ui.UiSnapshot
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -91,9 +92,18 @@ class AgentContextBuilder(
     suspend fun screenContext(
         uiObserver: UiObserver,
         detail: ScreenDetail = ScreenDetail.FULL,
+        /**
+         * A screen already read this step, to describe instead of reading again.
+         *
+         * Verifying an action reads the screen, and then the step read it a
+         * second time to send to the model — two walks of the whole tree, a
+         * tenth of a second each, on every step of every request. The verifier
+         * already hands its snapshot back; this takes it.
+         */
+        alreadyRead: UiSnapshot? = null,
     ): String? {
         if (!uiObserver.isConnected) return null
-        val snapshot = uiObserver.snapshot()
+        val snapshot = alreadyRead?.takeIf { !it.empty } ?: uiObserver.snapshot()
         if (snapshot.empty) return null
         val text = snapshot.toPromptText(
             maxElements = when (detail) {

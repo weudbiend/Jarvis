@@ -1,5 +1,7 @@
 package uz.jarvis.feature.assistant
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import uz.jarvis.core.ui.components.JarvisOrb
 
@@ -49,8 +54,19 @@ fun AssistantScreen(
 ) {
     var draft by remember { mutableStateOf("") }
 
+    /*
+     * The screen scrolls, and everything on it is as wide as the screen.
+     *
+     * It was a centred column with no scroller, so a long answer, a warning and
+     * the text field together ran off both ends of the phone: the reply lost its
+     * last lines and the banner ran into the edge. Centre is where it starts,
+     * not a promise that the contents will fit.
+     */
     Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -60,33 +76,27 @@ fun AssistantScreen(
         // update — and being told to grant what is already granted is how an
         // evening goes into a settings screen that keeps saying yes.
         if (state.stoppedCapabilities.isNotEmpty()) {
-            Text(
+            Notice(
                 text = stringResource(
                     R.string.assistant_stopped_capabilities,
                     state.stoppedCapabilities.joinToString { it.displayName },
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                action = stringResource(R.string.assistant_open_permission_center),
+                onAction = onOpenPermissions,
             )
-            TextButton(onClick = onOpenPermissions) {
-                Text(stringResource(R.string.assistant_open_permission_center))
-            }
             Spacer(Modifier.height(16.dp))
         }
 
         val absent = state.missingCriticalCapabilities - state.stoppedCapabilities.toSet()
         if (absent.isNotEmpty()) {
-            Text(
+            Notice(
                 text = stringResource(
                     R.string.assistant_missing_capabilities,
                     absent.joinToString { it.displayName },
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                action = stringResource(R.string.assistant_open_permission_center),
+                onAction = onOpenPermissions,
             )
-            TextButton(onClick = onOpenPermissions) {
-                Text(stringResource(R.string.assistant_open_permission_center))
-            }
             Spacer(Modifier.height(16.dp))
         }
 
@@ -107,6 +117,8 @@ fun AssistantScreen(
             text = headline,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
 
         state.session.activeTool?.let { tool ->
@@ -121,7 +133,12 @@ fun AssistantScreen(
             Spacer(Modifier.height(12.dp))
             // The prompt itself was rendered in the user's language by the
             // voice session; the buttons come from resources.
-            Text(state.session.lastReply.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = state.session.lastReply.orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onConfirm) {
                     Text(stringResource(R.string.assistant_confirm))
@@ -134,7 +151,13 @@ fun AssistantScreen(
 
         state.session.error?.let { error ->
             Spacer(Modifier.height(8.dp))
-            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = error,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         if (state.session.isBusy) {
@@ -168,6 +191,37 @@ fun AssistantScreen(
 
         TextButton(onClick = onOpenConversation) {
             Text(stringResource(R.string.assistant_open_conversation, state.messages.size))
+        }
+    }
+}
+
+/**
+ * Something the user has to read, boxed so it cannot be mistaken for the answer.
+ *
+ * These messages are two and three lines long — "the switch is on but Android
+ * stopped the service" is not a label — and as loose red text in a centred
+ * column they ran to both edges of the screen and into whatever came next.
+ */
+@Composable
+private fun Notice(text: String, action: String, onAction: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                textAlign = TextAlign.Center,
+            )
+            TextButton(onClick = onAction) { Text(action) }
         }
     }
 }
