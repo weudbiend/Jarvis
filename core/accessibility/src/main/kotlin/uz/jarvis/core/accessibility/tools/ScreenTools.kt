@@ -31,7 +31,7 @@ class ReadScreenTool(private val controller: AccessibilityController) : Tool {
 
     override val spec = ToolSpec(
         name = "read_screen",
-        description = "Read what is currently on the screen",
+        description = "Read what is currently on the screen. Only needed before acting: every action already returns the screen it left behind",
         requiredCapabilities = setOf(DeviceCapability.ACCESSIBILITY),
         readOnly = true,
     )
