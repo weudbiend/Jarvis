@@ -27,6 +27,16 @@ class DiagnosticsExporter(
      * in the report the user sends when the phone is still chiming.
      */
     private val wakeWordStatus: () -> String = { "unknown" },
+    /**
+     * Whether the phone has a session, and which server and prompt it is
+     * talking to.
+     *
+     * A report full of tool calls says nothing about the one failure that stops
+     * every request before it starts — "gateway: NotSignedIn", the phone not
+     * being signed in — and nothing about whether the server is running the
+     * prompt we think it is. Both are two lines, and both have cost days.
+     */
+    private val sessionStatus: () -> String = { "unknown" },
 ) {
 
     fun export(
@@ -36,6 +46,10 @@ class DiagnosticsExporter(
         appendLine("JARVIS diagnostics")
         appendLine("app_version=$appVersion build=$buildIdentifier")
         appendLine("android=$androidRelease sdk=$sdkInt device=$deviceManufacturer $deviceModel")
+        appendLine()
+
+        appendLine("[session]")
+        appendLine(sessionStatus())
         appendLine()
 
         appendLine("[permissions]")

@@ -4,6 +4,60 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — the request that never left the phone
+
+**Why:** "the voice input does not work" turned out to be one line in a trace —
+`gateway: NotSignedIn`. The wake word heard the name, the recogniser wrote the
+sentence down, and then the request stopped on the phone because there was no
+session. Nothing about that was visible: not on the main screen, not in the
+diagnostics, not in the answer. The same blindness applies to the server — a
+change that was never deployed and a change that did not work look identical
+from here.
+
+### Added
+
+- **Session and server on the diagnostics screen**, above the traces: whether
+  there is a session and for how long, how the token is being stored, which
+  server this build talks to, and which prompt that server is running. The
+  prompt is reported by the backend as an eight-character fingerprint of its own
+  system prompt, so "did the server get updated?" is now answered by looking.
+  The exported report carries the same lines under `[session]`.
+- **A banner on the main screen when there is no session**, before the
+  permission warnings, with a button that opens the account screen. Every
+  request fails without it, and failing silently is what made this look like a
+  broken microphone.
+- **The screen JARVIS was called from.** A snapshot is taken the moment a turn
+  begins — before the panel is up, before the microphone opens — and is used
+  when the live read has nothing to offer: our own window in front, or nothing
+  readable at all. It is labelled as a moment ago rather than as now, and it
+  expires after two minutes, because a stale screen is a confident wrong answer.
+
+### Changed
+
+- **The token store repairs itself.** A keystore entry and the file it encrypted
+  can come apart — a restore, an update, a vendor keystore that lost the alias —
+  and from then on every read threw and the session lived in memory, which on
+  this hardware means signed out again within minutes. It now discards both and
+  rebuilds once before falling back, and says which of the three happened.
+- **read_screen is no longer offered while the screen is attached**, and
+  take_screenshot is no longer offered in the middle of a task. One trace of a
+  single command had six read_screen calls against a screen sent with every one
+  of those same requests, and a six-second vision call asking which app was in
+  front of a screen listed underneath the question in words. The prompt has said
+  not to since build 99; a tool that is offered gets called, so these two stop
+  being offered when they cannot add anything.
+- **Twelve steps per request, not twenty.** With six actions allowed per step
+  that is seventy-two actions — further than any real request goes — and it caps
+  what one command can cost.
+
+### Tested
+
+`go test ./...` in `backend`. New device-side tests: the tool list drops
+read_screen while a screen is attached and keeps it when nothing can be read; the
+screen at invocation is remembered, ignored when it is our own window, and
+forgotten when it is stale; our panel being in front no longer hides the screen
+behind it from the model.
+
 ## Unreleased — one answer, several steps
 
 **Why:** a command cost ten to fifteen cents and took half a minute, and the

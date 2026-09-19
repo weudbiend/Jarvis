@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.security.KeyStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,22 +23,64 @@ class SecureTokenStore(
     private val logger: Logger = NoOpLogger,
 ) {
 
-    private val preferences: SharedPreferences = try {
-        val masterKey = MasterKey.Builder(context)
+    /**
+     * How the session is being kept, in words, for the diagnostics screen.
+     *
+     * This is not decoration. When the token is held in memory the phone is
+     * signed out again the moment the process is recycled — which on this
+     * hardware is constantly — and every request comes back "not signed in"
+     * with a working account, a working network and a working server. That
+     * failure was indistinguishable from a broken microphone from the outside.
+     */
+    var storage: String = "encrypted"
+        private set
+
+    private val preferences: SharedPreferences = openStorage(context, logger)
+
+    private fun openStorage(context: Context, logger: Logger): SharedPreferences {
+        runCatching { create(context) }.onSuccess { return it }.onFailure { error ->
+            logger.warn(TAG, "Encrypted storage would not open; discarding it and trying once more", error)
+        }
+
+        /*
+         * Second attempt, on a clean slate.
+         *
+         * A keystore entry and the file it encrypted can come apart — a
+         * restore from backup, an update that changed the signing key, a
+         * vendor keystore that lost the alias — and from then on every open
+         * throws. The data behind it is one session token, which is
+         * re-obtainable by signing in, so it is worth far less than the
+         * ability to store the next one. Delete both and try again.
+         */
+        runCatching {
+            context.deleteSharedPreferences(FILE_NAME)
+            KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.deleteEntry(MASTER_KEY_ALIAS)
+            create(context)
+        }.onSuccess {
+            storage = "encrypted (rebuilt after a keystore failure — sign in again)"
+            return it
+        }.onFailure { error ->
+            logger.error(TAG, "Encrypted storage unavailable; the session will not persist", error)
+        }
+
+        // A broken keystore must not brick the app, and it must not silently
+        // downgrade to plaintext either. In memory it is, and the diagnostics
+        // screen says so out loud.
+        storage = "in memory only — the session is lost whenever the app is recycled"
+        return InMemorySharedPreferences()
+    }
+
+    private fun create(context: Context): SharedPreferences {
+        val masterKey = MasterKey.Builder(context, MASTER_KEY_ALIAS)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
-        EncryptedSharedPreferences.create(
+        return EncryptedSharedPreferences.create(
             context,
             FILE_NAME,
             masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
-    } catch (error: Exception) {
-        // Some vendor keystores fail here; a broken keystore must not brick the
-        // app, but it must also not silently downgrade to plaintext storage.
-        logger.error(TAG, "Encrypted storage unavailable; the session will not persist", error)
-        InMemorySharedPreferences()
     }
 
     private val signedIn = MutableStateFlow(accessToken() != null)
@@ -63,9 +106,30 @@ class SecureTokenStore(
         signedIn.value = false
     }
 
+    /**
+     * One line for the diagnostics screen: is there a session, and until when.
+     *
+     * "gateway: NotSignedIn" in a trace is the end of the story on the phone —
+     * the request never left. Saying so where the user is already looking turns
+     * it into something they can act on.
+     */
+    fun describe(nowEpochMillis: Long): String {
+        val token = accessToken()
+        if (token == null) return "not signed in — Settings → Account ($storage)"
+        val expiry = expiresAtEpochMillis()
+        val remaining = when {
+            expiry <= 0L -> "no expiry recorded"
+            expiry <= nowEpochMillis -> "EXPIRED — sign in again"
+            else -> "${(expiry - nowEpochMillis) / 86_400_000L} days left"
+        }
+        return "signed in, $remaining ($storage)"
+    }
+
     private companion object {
         const val TAG = "SecureTokenStore"
         const val FILE_NAME = "jarvis_session"
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        val MASTER_KEY_ALIAS: String = MasterKey.DEFAULT_MASTER_KEY_ALIAS
         const val KEY_ACCESS_TOKEN = "access_token"
         const val KEY_REFRESH_TOKEN = "refresh_token"
         const val KEY_EXPIRES_AT = "expires_at"

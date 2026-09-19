@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -129,6 +130,7 @@ fun JarvisApp(
                         voiceSession = container.voiceSession,
                         conversations = container.conversationRepository,
                         permissions = container.permissionState,
+                        signedIn = container.tokenStore.isSignedIn,
                     )
                 }
                 val state by assistantViewModel.state.collectAsStateWithLifecycle()
@@ -141,6 +143,7 @@ fun JarvisApp(
                     onCancel = assistantViewModel::onCancel,
                     onOpenPermissions = { navController.navigateSingleTop(JarvisDestination.PERMISSIONS) },
                     onOpenConversation = { navController.navigateSingleTop(JarvisDestination.CONVERSATION) },
+                    onOpenAccount = { navController.navigateSingleTop(JarvisDestination.ACCOUNT) },
                 )
             }
 
@@ -150,6 +153,7 @@ fun JarvisApp(
                         voiceSession = container.voiceSession,
                         conversations = container.conversationRepository,
                         permissions = container.permissionState,
+                        signedIn = container.tokenStore.isSignedIn,
                     )
                 }
                 val state by assistantViewModel.state.collectAsStateWithLifecycle()
@@ -237,10 +241,16 @@ fun JarvisApp(
             }
 
             composable(JarvisDestination.DIAGNOSTICS.route) {
+                // Ask the server who it is every time this screen is opened.
+                // "Was the server updated?" is the first question of every
+                // report, and it was only ever answerable by going to look.
+                val serverStatus by container.serverStatus.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { container.refreshServerStatus() }
                 DiagnosticsScreen(
                     executions = container.toolAuditLog.recent(),
                     traces = container.agentTraces.recent().map { it.render() },
                     buildLabel = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_IDENTIFIER})",
+                    statusLines = listOf(container.sessionStatus(), serverStatus),
                     onExport = {
                         onShareDiagnostics(
                             container.diagnosticsExporter.export(

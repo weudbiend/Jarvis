@@ -842,6 +842,61 @@ class AgentLoopTest {
         assertTrue(screen, screen.contains("Aziz"))
     }
 
+    @Test
+    fun `the screen is not offered as a tool when it is already attached`() = runTest {
+        /*
+         * Six read_screen calls in one command, against a screen sent with
+         * every one of those same requests. The prompt has said not to since
+         * build 99; a tool that is offered gets called. So it stops being
+         * offered when there is nothing it could add — and take_screenshot,
+         * which is six seconds and a picture sent to a vision model, stops
+         * being offered in the middle of a task for the same reason.
+         */
+        val read = FakeTool(ToolSpec(name = "read_screen", description = "Read", readOnly = true))
+        val shot = FakeTool(ToolSpec(name = "take_screenshot", description = "Look", readOnly = true))
+        val click = FakeTool(clickSpec, ToolResult.Success("Tapped"))
+
+        val (loop, gateway) = loop(
+            tools = listOf(read, shot, click),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(listOf(call(1, "click_element", "Чаты"))),
+                AgentDecision.Respond("Готово."),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        loop.handle(request("открой чаты")).toList()
+
+        val first = gateway.requests.first().availableTools.map { it.name }
+        assertFalse(first.toString(), "read_screen" in first)
+        // The first step is the one where the user has just asked something,
+        // and "what is in this photo?" is a real question for a vision model.
+        assertTrue(first.toString(), "take_screenshot" in first)
+
+        val second = gateway.requests[1].availableTools.map { it.name }
+        assertFalse(second.toString(), "read_screen" in second)
+        assertFalse(second.toString(), "take_screenshot" in second)
+        assertTrue(second.toString(), "click_element" in second)
+    }
+
+    @Test
+    fun `when nothing can be read, reading is worth offering again`() = runTest {
+        // The accessibility service is off or the window will not answer. Now
+        // read_screen is the only thing that can say anything new, so it is
+        // back on the list.
+        val read = FakeTool(ToolSpec(name = "read_screen", description = "Read", readOnly = true))
+        val (loop, gateway) = loop(
+            tools = listOf(read),
+            decisions = mutableListOf(AgentDecision.Respond("Экран не читается.")),
+            ui = DisconnectedUi,
+        )
+
+        loop.handle(request("что на экране")).toList()
+
+        val offered = gateway.requests.first().availableTools.map { it.name }
+        assertTrue(offered.toString(), "read_screen" in offered)
+    }
+
     private val sharingTheWholeScreen = AssistantSettings(
         privacy = PrivacySettings(minimiseDataSentToCloud = false),
     )

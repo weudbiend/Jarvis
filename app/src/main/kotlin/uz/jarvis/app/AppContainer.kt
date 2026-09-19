@@ -4,8 +4,10 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -26,6 +28,7 @@ import uz.jarvis.core.accessibility.tools.TypeTextTool
 import uz.jarvis.core.ai.AgentContextBuilder
 import uz.jarvis.core.ai.AgentLoop
 import uz.jarvis.core.ai.AgentTraceRecorder
+import uz.jarvis.core.ai.InvocationScreen
 import uz.jarvis.core.ai.ModelRouter
 import uz.jarvis.core.ai.ScreenVerifier
 import uz.jarvis.core.audio.AndroidSpeechRecognizer
@@ -263,6 +266,19 @@ class AppContainer(private val context: Context) {
     /** Per-execution traces for the Diagnostics screen (master instruction §57). */
     val agentTraces = AgentTraceRecorder()
 
+    /**
+     * The screen as it was when the user called JARVIS.
+     *
+     * Taken at the start of every turn, before the panel is up and before the
+     * microphone opens, and used only when the live read has nothing to offer —
+     * our own window in front, or nothing readable at all.
+     */
+    val screenWhenCalled = InvocationScreen(
+        uiObserver = accessibilityController,
+        selfPackage = context.packageName,
+        logger = logger,
+    )
+
     private val agentLoop = AgentLoop(
         gateway = BackendAssistantGateway(api, logger),
         executor = toolExecutor,
@@ -274,6 +290,7 @@ class AppContainer(private val context: Context) {
             memoryProvider = { memoryRepository.all() },
             shortTermProvider = { conversationId -> shortTermMemory.context(conversationId) },
             selfPackage = context.packageName,
+            screenWhenCalled = { screenWhenCalled.latest() },
         ),
         connectivity = connectivity,
         settingsProvider = { settingsRepository.current() },
@@ -333,6 +350,7 @@ class AppContainer(private val context: Context) {
         agentLoop = agentLoop,
         messages = AndroidAssistantMessages(context),
         settingsProvider = { settingsRepository.current() },
+        onTurnBeginning = { screenWhenCalled.capture() },
         onTurnFinished = { request, reply ->
             shortTermMemory.recordUserTurn(request.conversationId, request.text)
             shortTermMemory.recordAssistantTurn(request.conversationId, reply)
@@ -358,6 +376,28 @@ class AppContainer(private val context: Context) {
         logger = logger,
     )
 
+    /**
+     * What the phone can say about the server it is talking to.
+     *
+     * The prompt fingerprint is the useful part: the server reports which
+     * prompt it is running, so "the change did not work" and "the server was
+     * never updated" stop looking identical from here. Refreshed when the
+     * diagnostics screen is opened; unreachable is an answer too.
+     */
+    private val _serverStatus = MutableStateFlow(BuildConfig.BACKEND_BASE_URL)
+    val serverStatus: StateFlow<String> = _serverStatus.asStateFlow()
+
+    suspend fun refreshServerStatus() {
+        val host = BuildConfig.BACKEND_BASE_URL
+        _serverStatus.value = runCatching { api.config() }.fold(
+            onSuccess = { config -> "server: $host · prompt ${config.prompt ?: "not reported"}" },
+            onFailure = { error -> "server: $host · unreachable (${error.javaClass.simpleName})" },
+        )
+    }
+
+    /** Whether a request would even leave the phone, in one line. */
+    fun sessionStatus(): String = "session: " + tokenStore.describe(System.currentTimeMillis())
+
     val diagnosticsExporter = DiagnosticsExporter(
         logger = logger,
         appVersion = BuildConfig.VERSION_NAME,
@@ -366,6 +406,7 @@ class AppContainer(private val context: Context) {
         sdkInt = android.os.Build.VERSION.SDK_INT,
         deviceManufacturer = android.os.Build.MANUFACTURER,
         deviceModel = android.os.Build.MODEL,
+        sessionStatus = { sessionStatus() + "\n" + serverStatus.value },
         wakeWordStatus = {
             // The configured word first. A phone came back with "астра" in that
             // field, which made saying "Джарвис" do nothing and made passing

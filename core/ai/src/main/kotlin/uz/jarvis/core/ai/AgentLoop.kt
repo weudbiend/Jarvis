@@ -25,11 +25,13 @@ import uz.jarvis.domain.assistant.AssistantRequest
 import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.assistant.PendingConfirmation
 import uz.jarvis.domain.assistant.ToolOutcomeMessage
+import uz.jarvis.domain.permission.DeviceCapability
 import uz.jarvis.domain.settings.AssistantSettings
 import uz.jarvis.domain.tool.ToolCall
 import uz.jarvis.domain.tool.ToolErrorCode
 import uz.jarvis.domain.tool.ToolExecutionRecord
 import uz.jarvis.domain.tool.ToolResult
+import uz.jarvis.domain.tool.ToolSpec
 import uz.jarvis.domain.tool.VerificationPolicy
 import uz.jarvis.domain.ui.UiObserver
 import uz.jarvis.domain.ui.UiSnapshot
@@ -295,7 +297,7 @@ class AgentLoop(
                 conversationId = request.conversationId,
                 userMessage = userMessage,
                 toolResults = toolResults,
-                availableTools = registry.availableSpecs(granted, online = true),
+                availableTools = offeredTools(granted, screenContext, step),
                 screenContext = screenContext,
                 memoryContext = contextBuilder.memoryContext(),
                 conversationContext = contextBuilder.conversationContext(request.conversationId),
@@ -631,6 +633,48 @@ class AgentLoop(
         )
     }
 
+    /**
+     * The tools worth offering for this step.
+     *
+     * Two of them were being spent on questions this request has already
+     * answered, and a tool that is offered is a tool that gets called however
+     * often the prompt says otherwise. In one trace of a single command,
+     * read_screen was called six times against a screen that was attached to
+     * every one of those same requests, and the vision model — six seconds and
+     * a picture of the display — was asked "which app is this?" about a screen
+     * listed underneath the question in words.
+     *
+     * So the loop stops offering them rather than asking the model not to use
+     * them:
+     *
+     *  - read_screen is offered only when the screen could not be read, which
+     *    is the one case where it can say something new;
+     *  - take_screenshot is offered when the user has just asked something —
+     *    "what is this photo?" is a real question for a vision model — and when
+     *    there is no readable screen. Not in the middle of carrying out a task,
+     *    where the tree says everything and costs a hundredth as much.
+     *
+     * Everything else is always offered. The list is otherwise the same from
+     * step to step, which matters for more than tidiness: the tool definitions
+     * are the front of the cached prompt, and a list that changed every step
+     * would be paid for in full every step.
+     */
+    private fun offeredTools(
+        granted: Set<DeviceCapability>,
+        screenContext: String?,
+        stepIndex: Int,
+    ): List<ToolSpec> {
+        val specs = registry.availableSpecs(granted, online = true)
+        val screenIsAttached = screenContext != null
+        return specs.filterNot { spec ->
+            when (spec.name) {
+                READ_SCREEN -> screenIsAttached
+                TAKE_SCREENSHOT -> screenIsAttached && stepIndex > 0
+                else -> false
+            }
+        }
+    }
+
     private suspend fun runTool(
         call: ToolCall,
         confirmed: Boolean,
@@ -733,6 +777,12 @@ class AgentLoop(
     companion object {
         private const val TAG = "AgentLoop"
 
+        /** Answered by the screen attached to every request. */
+        private const val READ_SCREEN = "read_screen"
+
+        /** Six seconds and a vision call; a last resort, not a way to look. */
+        private const val TAKE_SCREENSHOT = "take_screenshot"
+
         /**
          * How many times the same call, with the same arguments, is allowed.
          *
@@ -790,7 +840,16 @@ class AgentLoop(
          * ever reached — and costs less, because all but the first go to the
          * fast model.
          */
-        const val DEFAULT_MAX_STEPS = 20
+        /*
+         * Twelve, now that a step is a batch rather than a single tap.
+         *
+         * The limit exists so a confused agent stops instead of looping (§28),
+         * and with six actions allowed per step twelve steps is seventy-two
+         * actions — further than any real request goes. It is also the ceiling
+         * on what one command can cost, and twenty rounds of a model that has
+         * lost the thread is not a budget anybody agreed to.
+         */
+        const val DEFAULT_MAX_STEPS = 12
 
         /**
          * One request may occupy the device for this long at most (§28).

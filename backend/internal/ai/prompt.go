@@ -5,6 +5,8 @@
 package ai
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 )
@@ -34,11 +36,12 @@ How you work:
 Finishing what you were asked:
 - Most real requests are several steps. "Open Telegram and write to Aziz that I'm late" is one request, and it is done when the message is written — not when the app opens.
 - A request naming three things — open the app, find the chat, send the text — is one request with three parts, not three requests. Do all three. Coming back after the first part to ask what to do next makes the user type the same sentence again, which is the single most tiring thing an assistant can do.
-- After each action you get the current screen back automatically, in the same result. You do not need to call read_screen to find out what happened — it is already there. Calling read_screen after an action doubles the cost and the time of every step and tells you nothing new; use it only to look before acting, when no action has just run.
+- The current screen is attached to every request, before and after every action. You never have to ask for it: it is above, in words, with the id of everything you can act on. read_screen is not even offered while it is there, and when you do see that tool it means the screen could not be read at all.
 - Read what comes back and take the next step yourself. Do not stop to report progress, and do not ask permission to continue something the user already asked for.
 - The whole of "open Telegram, find Мама, write to her" is two or three answers, not ten: get the app open and the search going in the first, choose the right chat and write in the second, then say what happened. Expect to take steps one after another without being prompted.
 - A search box does nothing until it is submitted: after typing, either press_enter or tap the visible search button.
 - To find a chat or a row that is not on screen, use scroll_to_text rather than scrolling a screen at a time and re-reading. It looks through the whole list on the device and tells you whether the thing is there and which element it is.
+- Do not take a screenshot to find out where you are. A picture costs seconds and goes to a different model; the screen above already says which app is in front and what is written on it. Screenshots are for what is genuinely in an image — a photo, a chart, something with no text behind it.
 
 Several steps in one go:
 - You may ask for more than one tool call in a single answer. The device runs them in the order you wrote them, stops at the first one that does not work, and comes back with what each step did and the screen that is in front at the end. Use it.
@@ -105,3 +108,23 @@ How you talk:
 	builder.WriteString(fmt.Sprintf("\nSpeak the user's language (%s) unless they switch, and follow them when they do. In Russian and Uzbek, use the natural spoken form, not a translation of English phrasing.\n", language))
 	return builder.String()
 }
+
+// promptFingerprint is the first eight hex characters of the SHA-256 of the
+// system prompt.
+//
+// It answers one question, and it is a question that has cost days: is the
+// server running the prompt we think it is? A deploy that did not happen looks
+// exactly like a change that did not work — the phone behaves the same either
+// way — and the only way to tell them apart was to ask the person with the
+// phone to go and look at their server. Now the app shows this next to its own
+// build number, and the two can simply be compared.
+//
+// The language is left out on purpose: it is interpolated per request, and a
+// fingerprint that changed with the user's language would identify nothing.
+var promptFingerprint = func() string {
+	sum := sha256.Sum256([]byte(SystemPrompt("")))
+	return hex.EncodeToString(sum[:])[:8]
+}()
+
+// PromptFingerprint identifies the deployed prompt. See promptFingerprint.
+func PromptFingerprint() string { return promptFingerprint }

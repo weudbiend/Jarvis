@@ -134,6 +134,13 @@ data class ConfigResponse(
     @SerialName("latest_version_name") val latestVersionName: String? = null,
     @SerialName("download_url") val downloadUrl: String? = null,
     @SerialName("features") val features: Map<String, Boolean> = emptyMap(),
+    /**
+     * Which system prompt the server is running, as eight hex characters.
+     *
+     * Null from a server too old to report it — which is itself the answer to
+     * the question this field exists for.
+     */
+    @SerialName("prompt") val prompt: String? = null,
 )
 
 @Serializable

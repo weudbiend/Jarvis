@@ -16,4 +16,6 @@
     <string name="role_you">You</string>
     <string name="role_jarvis">JARVIS</string>
     <string name="role_system">System</string>
+    <string name="assistant_signed_out">You are not signed in, so nothing can be asked of the assistant — every request stops here on the phone. Sign in and it works again.</string>
+    <string name="assistant_open_account">Open Account</string>
 </resources>

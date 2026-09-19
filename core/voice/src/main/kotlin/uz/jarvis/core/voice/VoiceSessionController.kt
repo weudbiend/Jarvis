@@ -49,6 +49,15 @@ class VoiceSessionController(
     private val messages: AssistantMessageRenderer,
     private val settingsProvider: suspend () -> AssistantSettings,
     private val onTurnFinished: suspend (AssistantRequest, String) -> Unit = { _, _ -> },
+    /**
+     * Called the moment a turn begins, before the panel or the microphone.
+     *
+     * This is when the screen still belongs to whatever the user is doing. A
+     * request is nearly always about that screen — "нажми отправить", "что это"
+     * — and by the time the model is asked, the panel is up and the only window
+     * anybody can read may be ours. See [uz.jarvis.core.ai.InvocationScreen].
+     */
+    private val onTurnBeginning: suspend () -> Unit = {},
     private val logger: Logger = NoOpLogger,
 ) {
 
@@ -146,6 +155,7 @@ class VoiceSessionController(
      * outlives the gate.
      */
     private fun beginTurnFrom(detection: WakeWordDetection) {
+        scope.launch { onTurnBeginning() }
         val command = detection.command.trim()
         if (command.isEmpty()) {
             answerAndListen()
@@ -228,6 +238,8 @@ class VoiceSessionController(
         pauseWakeWordListening()
 
         listenJob = scope.launch {
+            // Before anything of ours is in front of anything of theirs.
+            onTurnBeginning()
             /*
              * Wait for the wake word to let go of the microphone.
              *
@@ -399,6 +411,7 @@ class VoiceSessionController(
         spoken.clear()
         unspoken.clear()
         turnJob = scope.launch {
+            onTurnBeginning()
             val settings = settingsProvider()
             val request = AssistantRequest(
                 text = text,

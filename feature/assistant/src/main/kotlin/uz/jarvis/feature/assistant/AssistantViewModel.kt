@@ -25,6 +25,14 @@ class AssistantViewModel(
     private val voiceSession: VoiceSessionController,
     private val conversations: ConversationRepository,
     permissions: StateFlow<List<PermissionStatus>>,
+    /**
+     * Whether there is a session with the backend at all.
+     *
+     * Without one every request dies before it leaves the phone — the trace
+     * says "gateway: NotSignedIn" and the user hears a failure that looks
+     * exactly like a broken microphone. It is worth a line on the screen.
+     */
+    signedIn: StateFlow<Boolean>,
     private val conversationId: String = "default",
 ) : ViewModel() {
 
@@ -32,10 +40,12 @@ class AssistantViewModel(
         voiceSession.state,
         conversations.observe(conversationId),
         permissions,
-    ) { session, messages, permissionStatuses ->
+        signedIn,
+    ) { session, messages, permissionStatuses, hasSession ->
         AssistantUiState(
             session = session,
             messages = messages,
+            signedIn = hasSession,
             missingCriticalCapabilities = permissionStatuses
                 .filter { !it.isGranted && !it.requirement.optional }
                 .map { it.capability },
@@ -85,4 +95,6 @@ data class AssistantUiState(
     val accessibilityReady: Boolean = false,
     /** Switched on, but Android is not running them. */
     val stoppedCapabilities: List<DeviceCapability> = emptyList(),
+    /** False when nothing can be asked of the backend until the user signs in. */
+    val signedIn: Boolean = true,
 )

@@ -50,6 +50,7 @@ fun AssistantScreen(
     onCancel: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenConversation: () -> Unit,
+    onOpenAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var draft by remember { mutableStateOf("") }
@@ -70,6 +71,24 @@ fun AssistantScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        /*
+         * First, because nothing else on this screen matters without it.
+         *
+         * A phone with no session fails every request before it leaves the
+         * device — the trace says "gateway: NotSignedIn" and the user, who
+         * hears silence after being answered by name, reports that the voice
+         * recognition is broken. It is not: the sentence was heard, it just had
+         * nowhere to go.
+         */
+        if (!state.signedIn) {
+            Notice(
+                text = stringResource(R.string.assistant_signed_out),
+                action = stringResource(R.string.assistant_open_account),
+                onAction = onOpenAccount,
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+
         // Two different sentences, because they have two different remedies.
         // "Grant this" is wrong when the switch is already on and Android has
         // simply stopped the service, which several phones do after an app

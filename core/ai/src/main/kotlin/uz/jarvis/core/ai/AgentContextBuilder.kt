@@ -29,6 +29,15 @@ class AgentContextBuilder(
     private val shortTermProvider: suspend (String) -> ShortTermContext?,
     /** JARVIS's own package, so its window can be named as its own (README §17). */
     private val selfPackage: String? = null,
+    /**
+     * The screen as it was when the user called JARVIS.
+     *
+     * Consulted only when there is nothing better to send — our own window is
+     * in front, or nothing is readable at all. Both of those used to mean the
+     * model was told nothing about a screen the user is looking at while they
+     * talk to it. See [InvocationScreen].
+     */
+    private val screenWhenCalled: () -> UiSnapshot? = { null },
     private val clock: Clock = Clock.SYSTEM,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val maxMemoryEntries: Int = 12,
@@ -104,7 +113,20 @@ class AgentContextBuilder(
     ): String? {
         if (!uiObserver.isConnected) return null
         val snapshot = alreadyRead?.takeIf { !it.empty } ?: uiObserver.snapshot()
-        if (snapshot.empty) return null
+        if (snapshot.empty) {
+            // Nothing readable now. The screen they called from is the only
+            // thing anybody can say about where they are, so say that rather
+            // than nothing.
+            val remembered = screenWhenCalled()?.takeIf { !it.empty } ?: return null
+            return "(nothing is readable on screen right now; this is what the user was looking " +
+                "at when they called you)\n" +
+                remembered.toPromptText(
+                    maxElements = when (detail) {
+                        ScreenDetail.FULL -> maxScreenElements
+                        ScreenDetail.HEADER_ONLY -> 0
+                    },
+                )
+        }
         val text = snapshot.toPromptText(
             maxElements = when (detail) {
                 ScreenDetail.FULL -> maxScreenElements
@@ -114,10 +136,32 @@ class AgentContextBuilder(
         val isSelf = selfPackage != null && snapshot.packageName == selfPackage
         return if (isSelf) {
             "(this is JARVIS's own window — the user is talking to you, " +
-                "which says nothing about whether an earlier action worked)\n$text"
+                "which says nothing about whether an earlier action worked)\n$text" +
+                behind(detail)
         } else {
             text
         }
+    }
+
+    /**
+     * The screen the user was on when they called, appended to our own.
+     *
+     * "Нажми отправить" is about their screen, not ours, and the panel being in
+     * front is not a reason to answer that we cannot see anything. The note says
+     * plainly that this is a moment ago rather than now: an element id from it
+     * may no longer exist, and a tool that cannot find one says so.
+     */
+    private fun behind(detail: ScreenDetail): String {
+        val remembered = screenWhenCalled()?.takeIf { !it.empty } ?: return ""
+        if (selfPackage != null && remembered.packageName == selfPackage) return ""
+        val text = remembered.toPromptText(
+            maxElements = when (detail) {
+                ScreenDetail.FULL -> maxScreenElements
+                ScreenDetail.HEADER_ONLY -> 0
+            },
+        )
+        return "\n\n(what the user was looking at when they called you — a moment ago, " +
+            "not necessarily still exactly this)\n$text"
     }
 
     private companion object {

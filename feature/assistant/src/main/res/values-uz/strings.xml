@@ -16,4 +16,6 @@
     <string name="role_you">Siz</string>
     <string name="role_jarvis">JARVIS</string>
     <string name="role_system">Tizim</string>
+    <string name="assistant_signed_out">Siz hisobga kirmagansiz — hech bir buyruq telefondan chiqmaydi, shuning uchun hech narsa bajarilmaydi. Kiring va hammasi ishlaydi.</string>
+    <string name="assistant_open_account">Hisobni ochish</string>
 </resources>

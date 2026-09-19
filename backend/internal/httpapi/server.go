@@ -98,13 +98,18 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "database_unavailable", "Database is unreachable")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "prompt": ai.PromptFingerprint()})
 }
 
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	// What the APK is allowed to know before signing in.
 	writeJSON(w, http.StatusOK, map[string]any{
 		"min_supported_version_code": 1,
+		// Which prompt this server is running, so the phone can show it beside
+		// its own build number. "Did the server actually get updated?" is
+		// otherwise unanswerable from the phone, and a deploy that never
+		// happened is indistinguishable from a change that did not work.
+		"prompt": ai.PromptFingerprint(),
 		"features": map[string]bool{
 			"vision":     s.cfg.OpenAIKey != "",
 			"web_search": s.searcher.Configured(),

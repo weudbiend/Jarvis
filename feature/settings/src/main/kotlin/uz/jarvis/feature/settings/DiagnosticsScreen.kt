@@ -36,6 +36,16 @@ fun DiagnosticsScreen(
     onExport: () -> Unit,
     /** Which build this is, e.g. "0.1.0-alpha.57-debug (build 57)". */
     buildLabel: String,
+    /**
+     * The state of the things a trace cannot show: the session and the server.
+     *
+     * A whole day was spent on "the voice input does not work" that was in fact
+     * one line in a trace — gateway: NotSignedIn — meaning the request never
+     * left the phone. And "the server is not doing what you changed" and "the
+     * server was never updated" look identical from here. Both belong on the
+     * screen the user is already photographing.
+     */
+    statusLines: List<String> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
@@ -70,6 +80,20 @@ fun DiagnosticsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (statusLines.isNotEmpty()) {
+                item {
+                    DiagnosticsCard {
+                        statusLines.forEach { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
             if (traces.isNotEmpty()) {
                 item {
                     Text(
