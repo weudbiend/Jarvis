@@ -37,7 +37,7 @@
     -->
     <string name="assistant_server_too_old">The server is older than this app and is refusing its requests. Run jarvis-update on the server, then try again.</string>
     <string name="assistant_wake_word_stopped">I stopped listening for the wake word — speech recognition kept failing. Check your connection, then switch it back on.</string>
-    <string name="assistant_not_understood">I didn't catch that — say it again.</string>
+    <string name="assistant_not_understood">I didn\'t catch that — say it again.</string>
 
     <string-array name="assistant_wake_acknowledged">
         <item>Yes? What can I do for you?</item>
