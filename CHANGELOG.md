@@ -36,6 +36,11 @@ really are decisions.
   step; it is now a user turn after the prompt. The tool definitions and the system
   prompt — six thousand tokens, identical on every step of every request — are read
   back at a tenth of the input price instead of paid for in full each time.
+- **The prefix is kept for an hour.** Five minutes covers the steps of one command
+  and nothing else, so somebody who comes back ten minutes later paid to write the
+  whole prompt again. An hour costs twice the input rate to write rather than a
+  quarter more, and every read pushes the expiry back for nothing — so a day of use
+  writes it once.
 - **No breakpoint on the conversation.** The server keeps no conversation between
   steps, so the end of the message list is new every time. Marking it wrote a cache
   entry nothing would ever read, at a quarter more than sending it plainly.

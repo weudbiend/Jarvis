@@ -122,7 +122,20 @@ func (c *AnthropicClient) params(request ChatRequest) anthropic.MessageNewParams
 		 * the tail is new every time and marking it would buy a cache entry
 		 * nothing will ever read, at a quarter more than sending it plainly.
 		 */
-		system[len(system)-1].CacheControl = anthropic.NewCacheControlEphemeralParam()
+		breakpoint := anthropic.NewCacheControlEphemeralParam()
+		/*
+		 * Keep it for an hour, not five minutes.
+		 *
+		 * Five minutes is long enough for the three steps of one command and
+		 * nothing else: a user who says something, does something else, and comes
+		 * back ten minutes later pays to write the entry again every time. An hour
+		 * costs twice the input rate to write instead of a quarter more, and a read
+		 * pushes the expiry back an hour for nothing — so somebody using their
+		 * phone through the day writes it once and reads it all day. At a hundred
+		 * commands that is the difference between most of the bill and none of it.
+		 */
+		breakpoint.TTL = anthropic.CacheControlEphemeralTTLTTL1h
+		system[len(system)-1].CacheControl = breakpoint
 		params.System = system
 	}
 	if request.Temperature > 0 && acceptsSampling(request.Model) {

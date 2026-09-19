@@ -189,6 +189,12 @@ func TestOnlyTheUnchangingPrefixIsMarkedForCaching(t *testing.T) {
 	if count := strings.Count(string(system), "cache_control"); count != 1 {
 		t.Errorf("want one breakpoint on the system turn, got %d: %s", count, system)
 	}
+	// An hour, not the five-minute default: five minutes covers the steps of one
+	// command and nothing else, so a user who comes back ten minutes later pays
+	// to write the whole prompt again. A read pushes the hour back for free.
+	if !strings.Contains(string(system), `"ttl":"1h"`) {
+		t.Errorf("the prefix should be kept for an hour: %s", system)
+	}
 
 	messages, err := json.Marshal(params.Messages)
 	if err != nil {
