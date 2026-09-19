@@ -39,4 +39,33 @@ class TextTransliterationTest {
     fun `unrelated words still do not match`() {
         assertTrue(Text.similarity("калькулятор", "jarvis") < 0.5)
     }
+
+    @Test
+    fun `a name inside a spoken label is the name`() {
+        /*
+         * Straight from a phone. Accessibility labels are written to be read
+         * aloud, so one row of a chat list arrives as a whole sentence — and
+         * asking to tap the chat by its name was answered with "nothing on
+         * screen clearly matches" while the row sat there saying it. Edit
+         * distance scored that pair at about 0.2 because the label is long,
+         * which is not evidence of anything.
+         */
+        val row = "Группа. Pablo. Без уведомлений. Получено в 15:49. Искать"
+        assertTrue(Text.similarity(row, "Pablo") >= 0.8)
+
+        val chat = "Мама, 5 новых сообщений"
+        assertTrue(Text.similarity(chat, "Мама") >= 0.8)
+    }
+
+    @Test
+    fun `every word somewhere is a match, in any order`() {
+        assertTrue(Text.similarity("Karimov Aziz, 3 new messages", "Aziz Karimov") >= 0.75)
+    }
+
+    @Test
+    fun `two letters inside a sentence are not a match`() {
+        // "a" is inside nearly every label on a screen. A query that short has
+        // to earn its match the ordinary way, or everything matches everything.
+        assertTrue(Text.similarity("Группа. Pablo. Без уведомлений", "об") < 0.5)
+    }
 }

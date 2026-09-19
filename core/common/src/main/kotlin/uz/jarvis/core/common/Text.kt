@@ -34,24 +34,55 @@ object Text {
     }
 
     /**
-     * Similarity in 0..1 based on normalised Levenshtein distance, with a bonus
-     * for prefix and containment matches. Good enough for "open telegramm"
-     * style speech-recognition noise without pulling in a dependency.
+     * Similarity in 0..1: containment first, then normalised Levenshtein
+     * distance. Good enough for "open telegramm" style speech-recognition noise
+     * without pulling in a dependency.
+     *
+     * Containment comes first because of what a screen actually says. An
+     * accessibility label is written to be read aloud, so one row of a chat
+     * list arrives as "Группа. Pablo🦀. Без уведомлений. Получено в 15:49.
+     * Искать" — seventy characters, of which the name is six. Edit distance
+     * scores that pair at about 0.2, so asking to tap "Pablo🦀" was answered
+     * with "nothing on screen clearly matches" while the row sat there being
+     * read. Length is not evidence of anything: a name inside a sentence is
+     * the name.
+     *
+     * The floor of three characters is what keeps this honest. "a" appears
+     * inside nearly every label on a screen, and a query that short has to earn
+     * its match the ordinary way.
      */
     fun similarity(candidate: String, query: String): Double {
         val a = normalise(candidate)
         val b = normalise(query)
         if (a.isEmpty() || b.isEmpty()) return 0.0
         if (a == b) return 1.0
+
+        if (b.length >= MIN_CONTAINED_LENGTH && a.contains(b)) {
+            return if (a.startsWith(b)) CONTAINED_AT_START else CONTAINED
+        }
+
+        // Every word asked for, somewhere in the label: "Aziz Karimov" against
+        // "Karimov Aziz, 3 new messages" is the person, in either order.
+        val words = b.split(' ').filter { it.length >= MIN_CONTAINED_LENGTH }
+        if (words.isNotEmpty() && words.all { word -> a.contains(word) }) return ALL_WORDS_PRESENT
+
         val distance = levenshtein(a, b)
         val base = 1.0 - distance.toDouble() / maxOf(a.length, b.length)
-        val bonus = when {
-            a.startsWith(b) -> 0.25
-            a.contains(b) -> 0.15
-            else -> 0.0
-        }
+        val bonus = if (a.startsWith(b)) 0.25 else 0.0
         return (base + bonus).coerceIn(0.0, 1.0)
     }
+
+    /** Shorter than this and a substring match means nothing. */
+    private const val MIN_CONTAINED_LENGTH = 3
+
+    /** The label begins with what was asked for: "Мама" in "Мама ❤️, 5 сообщений". */
+    private const val CONTAINED_AT_START = 0.9
+
+    /** The label says it somewhere: "Pablo🦀" inside a whole spoken sentence. */
+    private const val CONTAINED = 0.85
+
+    /** Every word is there, in some order, with other words between them. */
+    private const val ALL_WORDS_PRESENT = 0.8
 
     private val CYRILLIC_TO_LATIN: Map<Char, String> = mapOf(
         'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e",

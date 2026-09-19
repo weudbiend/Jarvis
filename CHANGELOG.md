@@ -34,6 +34,13 @@ from here.
 
 ### Changed
 
+- **A name inside a label is the name.** Accessibility labels are written to be
+  read aloud, so one row of a chat list arrives as "Группа. Pablo. Без
+  уведомлений. Получено в 15:49. Искать" — seventy characters of which the name
+  is six. Edit distance scored that pair at about 0.2, so tapping the chat by
+  name came back "nothing on screen clearly matches" while the row sat there
+  saying it. Containment now wins outright, with a floor of three characters so
+  a two-letter query cannot match everything on the screen.
 - **The token store repairs itself.** A keystore entry and the file it encrypted
   can come apart — a restore, an update, a vendor keystore that lost the alias —
   and from then on every read threw and the session lived in memory, which on
