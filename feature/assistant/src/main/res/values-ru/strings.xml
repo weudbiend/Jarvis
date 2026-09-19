@@ -18,4 +18,5 @@
     <string name="role_system">Система</string>
     <string name="assistant_signed_out">Вы не вошли в аккаунт — ни одна команда не уходит с телефона, поэтому ничего и не выполняется. Войдите, и всё заработает.</string>
     <string name="assistant_open_account">Открыть аккаунт</string>
+    <string name="assistant_screen_blind">JARVIS включён в «Специальных возможностях», но Android не отдаёт ему экран — он не может ничего ни прочитать, ни нажать. Выключите и снова включите его там: некоторым телефонам это нужно после каждого обновления.</string>
 </resources>

@@ -111,6 +111,23 @@ class AgentLoopTest {
         }
     }
 
+    /** A screen that is readable and never changes, however hard it is tapped. */
+    private class StuckUi(
+        private val foreground: String,
+        private val label: String,
+    ) : UiObserver {
+        override val isConnected = true
+        override suspend fun snapshot() = UiSnapshot(
+            packageName = foreground,
+            appLabel = label,
+            screenTitle = "Chats",
+            elements = listOf(UiElement(id = "e1", text = "Aziz", clickable = true)),
+            capturedAtEpochMillis = 1L,
+        )
+
+        override suspend fun awaitScreenChange(timeoutMillis: Long) = false
+    }
+
     private val openAppSpec = ToolSpec(
         name = "open_app",
         description = "Open an application",
@@ -895,6 +912,89 @@ class AgentLoopTest {
 
         val offered = gateway.requests.first().availableTools.map { it.name }
         assertTrue(offered.toString(), "read_screen" in offered)
+    }
+
+    @Test
+    fun `an answer that carries its own closing line finishes the command in one call`() = runTest {
+        /*
+         * What the user asked for in the plainest terms: one request to the
+         * provider for one command. The model writes the steps and the sentence
+         * together — "Готово, открыл" alongside the launch — and when every step
+         * works and the screen confirms it, there is nothing left to ask
+         * anybody.
+         */
+        val open = FakeTool(
+            openAppSpec,
+            ToolResult.Success("Opened Telegram", mapOf("package" to "org.telegram.messenger"), verified = false),
+        )
+        val (loop, gateway) = loop(
+            tools = listOf(open),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    calls = listOf(call(1, "open_app", "Telegram", key = "app_name")),
+                    closingReply = "Готово, открыл Telegram.",
+                ),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        val outcome = outcomeOf(loop.handle(request("открой телеграм")).toList())
+
+        assertEquals(AgentStopReason.COMPLETED, outcome.stopReason)
+        assertEquals(AssistantMessage.Model("Готово, открыл Telegram."), outcome.reply)
+        // One call to the provider for the whole command.
+        assertEquals(1, gateway.requests.size)
+        assertEquals(1, open.calls.size)
+    }
+
+    @Test
+    fun `a closing line is thrown away when a step fails`() = runTest {
+        // The guard that makes the whole thing safe. A sentence saying the
+        // message was sent, about a message that was never sent, is worse than
+        // any number of round trips.
+        val click = FakeTool(
+            clickSpec,
+            ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, "no element says Отправить", recoverable = true),
+        )
+        val (loop, gateway) = loop(
+            tools = listOf(click),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    calls = listOf(call(1, "click_element", "Отправить")),
+                    closingReply = "Готово, отправил.",
+                ),
+                AgentDecision.Respond("Не нашёл кнопку отправки."),
+            ),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+        )
+
+        val outcome = outcomeOf(loop.handle(request("отправь сообщение")).toList())
+
+        assertEquals(AssistantMessage.Model("Не нашёл кнопку отправки."), outcome.reply)
+        assertEquals(2, gateway.requests.size)
+    }
+
+    @Test
+    fun `a closing line is thrown away when the screen will not confirm the last step`() = runTest {
+        // The tool says it tapped; the screen says nothing moved. That is
+        // exactly the case where the model must look rather than announce.
+        val click = FakeTool(clickSpec, ToolResult.Success("Tapped"))
+        val (loop, gateway) = loop(
+            tools = listOf(click),
+            decisions = mutableListOf(
+                AgentDecision.CallTools(
+                    calls = listOf(call(1, "click_element", "Отправить")),
+                    closingReply = "Готово, отправил.",
+                ),
+                AgentDecision.Respond("Экран не изменился, проверь."),
+            ),
+            ui = StuckUi("org.telegram.messenger", "Telegram"),
+        )
+
+        val outcome = outcomeOf(loop.handle(request("отправь сообщение")).toList())
+
+        assertEquals(AssistantMessage.Model("Экран не изменился, проверь."), outcome.reply)
+        assertEquals(2, gateway.requests.size)
     }
 
     private val sharingTheWholeScreen = AssistantSettings(

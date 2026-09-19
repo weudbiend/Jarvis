@@ -215,6 +215,8 @@ func TestSystemPromptTellsTheModelToBatchSteps(t *testing.T) {
 		"in the order you wrote them",
 		"steps that are a real choice",
 		"Put anything sensitive last",
+		"same reply as the steps",
+		"thrown away",
 	} {
 		if !strings.Contains(prompt, requirement) {
 			t.Errorf("system prompt is missing %q", requirement)

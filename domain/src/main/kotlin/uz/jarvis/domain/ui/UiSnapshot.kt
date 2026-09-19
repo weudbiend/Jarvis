@@ -84,7 +84,18 @@ data class UiSnapshot(
      * most of what a step costs. Sixty characters still names the thing; the
      * tail is the screen reader's grammar, not information.
      */
-    fun toPromptText(maxElements: Int = DEFAULT_MAX_ELEMENTS, maxTextLength: Int = 60): String {
+    /**
+     * @param withIds false for a screen that is no longer the one on the phone.
+     *   Element ids are handles into the *current* reading, so quoting them
+     *   from an older screen invites a tap on whatever now holds that number.
+     *   Without them the model still knows what was there, and has to name what
+     *   it wants by its text — which is what it should be doing anyway.
+     */
+    fun toPromptText(
+        maxElements: Int = DEFAULT_MAX_ELEMENTS,
+        maxTextLength: Int = 60,
+        withIds: Boolean = true,
+    ): String {
         val header = buildString {
             append("app=").append(appLabel ?: packageName ?: "unknown")
             screenTitle?.let { append(" screen=\"").append(it.take(maxTextLength)).append('"') }
@@ -100,7 +111,7 @@ data class UiSnapshot(
             .take(maxElements)
             .map { element ->
                 buildString {
-                    append(element.id).append(' ')
+                    if (withIds) append(element.id).append(' ')
                     append(
                         when {
                             element.editable -> "input"

@@ -72,12 +72,17 @@ class ModelRouterTest {
     }
 
     @Test
-    fun `carrying out a plan uses the cheap model`() {
-        // Deciding what to do is the hard step; "here is the screen, take the
-        // next step" is not, and a ten-step request made of ten expensive calls
-        // is most of what this costs to run.
+    fun `carrying out a plan still gets the model that can think`() {
+        /*
+         * This test asserted the opposite, on the theory that execution is
+         * mechanical. It is not: "the app opened on the wrong chat, so go back
+         * first" happens between two steps, not while planning, and the cheap
+         * model does what it was told instead — which is the whole of "he
+         * behaves like a script". It is affordable because the steps of a
+         * request now arrive in batches: two or three calls rather than twelve.
+         */
         val tier = router.route(userMessage = null, handledLocally = false, involvesScreenshot = false, stepIndex = 3)
-        assertEquals(ModelTier.FAST, tier)
+        assertEquals(ModelTier.REASONING, tier)
     }
 
     @Test

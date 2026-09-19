@@ -115,6 +115,9 @@ enum class LocalMessageId {
     /** The accessibility service is not running. */
     ACCESSIBILITY_UNAVAILABLE,
 
+    /** It is running, and Android is handing it no screen content at all. */
+    ACCESSIBILITY_BLIND,
+
     /** Nothing on screen matched. */
     ELEMENT_NOT_FOUND,
 

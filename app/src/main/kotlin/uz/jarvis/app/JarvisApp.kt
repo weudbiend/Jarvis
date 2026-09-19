@@ -131,6 +131,7 @@ fun JarvisApp(
                         conversations = container.conversationRepository,
                         permissions = container.permissionState,
                         signedIn = container.tokenStore.isSignedIn,
+                        screenBlind = container.accessibilityController.isBlind,
                     )
                 }
                 val state by assistantViewModel.state.collectAsStateWithLifecycle()
@@ -154,6 +155,7 @@ fun JarvisApp(
                         conversations = container.conversationRepository,
                         permissions = container.permissionState,
                         signedIn = container.tokenStore.isSignedIn,
+                        screenBlind = container.accessibilityController.isBlind,
                     )
                 }
                 val state by assistantViewModel.state.collectAsStateWithLifecycle()

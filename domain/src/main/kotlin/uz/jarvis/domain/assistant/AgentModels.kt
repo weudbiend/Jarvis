@@ -9,7 +9,19 @@ import uz.jarvis.domain.tool.ToolExecutionRecord
  */
 sealed interface AgentDecision {
     data class Respond(val text: String) : AgentDecision
-    data class CallTools(val calls: List<ToolCall>) : AgentDecision
+    /**
+     * Steps to run, and what to say if they all work.
+     *
+     * [closingReply] is the sentence the model wrote in the same answer as the
+     * steps — "Готово, отправил маме". When every step succeeds and the screen
+     * confirms the last one, that sentence ends the turn, and the request costs
+     * one call to the provider instead of two. Blank when the model wants to
+     * see the result before saying anything, which is its call to make.
+     */
+    data class CallTools(
+        val calls: List<ToolCall>,
+        val closingReply: String = "",
+    ) : AgentDecision
     data class AskUser(val question: String) : AgentDecision
     data class Failed(val reason: String, val recoverable: Boolean) : AgentDecision
 }

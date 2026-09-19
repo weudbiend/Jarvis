@@ -89,6 +89,21 @@ fun AssistantScreen(
             Spacer(Modifier.height(16.dp))
         }
 
+        /*
+         * The third sentence, for the state neither of the other two covers:
+         * switched on, running, and blind. A phone spent a whole request
+         * opening Telegram over and over because every read of the screen came
+         * back empty, and nothing anywhere said so.
+         */
+        if (state.screenBlind) {
+            Notice(
+                text = stringResource(R.string.assistant_screen_blind),
+                action = stringResource(R.string.assistant_open_permission_center),
+                onAction = onOpenPermissions,
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+
         // Two different sentences, because they have two different remedies.
         // "Grant this" is wrong when the switch is already on and Android has
         // simply stopped the service, which several phones do after an app

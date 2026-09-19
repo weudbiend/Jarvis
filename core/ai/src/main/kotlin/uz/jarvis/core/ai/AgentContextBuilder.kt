@@ -119,13 +119,8 @@ class AgentContextBuilder(
             // than nothing.
             val remembered = screenWhenCalled()?.takeIf { !it.empty } ?: return null
             return "(nothing is readable on screen right now; this is what the user was looking " +
-                "at when they called you)\n" +
-                remembered.toPromptText(
-                    maxElements = when (detail) {
-                        ScreenDetail.FULL -> maxScreenElements
-                        ScreenDetail.HEADER_ONLY -> 0
-                    },
-                )
+                "at when they called you — name things by their text, the ids are gone)\n" +
+                rendered(remembered, detail)
         }
         val text = snapshot.toPromptText(
             maxElements = when (detail) {
@@ -154,15 +149,26 @@ class AgentContextBuilder(
     private fun behind(detail: ScreenDetail): String {
         val remembered = screenWhenCalled()?.takeIf { !it.empty } ?: return ""
         if (selfPackage != null && remembered.packageName == selfPackage) return ""
-        val text = remembered.toPromptText(
-            maxElements = when (detail) {
-                ScreenDetail.FULL -> maxScreenElements
-                ScreenDetail.HEADER_ONLY -> 0
-            },
-        )
         return "\n\n(what the user was looking at when they called you — a moment ago, " +
-            "not necessarily still exactly this)\n$text"
+            "not necessarily still exactly this; name things by their text, the ids are gone)\n" +
+            rendered(remembered, detail)
     }
+
+    /**
+     * A screen that is not the one in front, written without element ids.
+     *
+     * The ids belong to the live reading, and the device resolves them against
+     * it: quoting e7 from a screen that has since moved means tapping whatever
+     * now sits at that number. The words are still true, so the words are what
+     * gets sent.
+     */
+    private fun rendered(snapshot: UiSnapshot, detail: ScreenDetail): String = snapshot.toPromptText(
+        maxElements = when (detail) {
+            ScreenDetail.FULL -> maxScreenElements
+            ScreenDetail.HEADER_ONLY -> 0
+        },
+        withIds = false,
+    )
 
     private companion object {
         val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm")

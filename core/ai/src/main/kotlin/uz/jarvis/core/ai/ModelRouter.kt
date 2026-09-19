@@ -30,31 +30,30 @@ class ModelRouter {
         /**
          * True once something in this turn has gone wrong.
          *
-         * Being cheap is for steps that are going to plan. The moment one does
-         * not — a tap that found nothing, a screen that is not what was
-         * expected — the turn needs judgement again, and it keeps it for the
-         * rest of the turn rather than flipping back and forth.
+         * Kept for the caller's sake now that every step of a request reasons
+         * anyway: a turn that has hit a problem must never be downgraded,
+         * whatever else changes here.
          */
-        recovering: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") recovering: Boolean = false,
     ): ModelTier = when {
         handledLocally -> ModelTier.LOCAL
         involvesScreenshot -> ModelTier.VISION
         /*
-         * Carrying out a plan is not the same work as making one.
+         * Every step of a request gets the model that can think.
          *
-         * The first step is the hard one: it has to understand a sentence that
-         * came through a speech recogniser and decide what the whole turn will
-         * do. Everything after it is "here is the screen, here is the plan,
-         * take the next step" — mechanical, and the fast model does it. A ten
-         * step request is then one expensive call and nine cheap ones instead
-         * of ten expensive ones, which is most of the difference between a
-         * toy's running cost and a tool's.
+         * The cheap model used to carry out the plan while the good one made
+         * it, on the theory that execution is mechanical. It is not. "Telegram
+         * opened on somebody else's chat, so go back first" is the step, not
+         * the plan — and the phone that spent a whole request opening Telegram
+         * over and over was being driven by the model that does what it is
+         * told and does not stop to wonder why the screen is wrong.
          *
-         * The escape hatch is [recovering]: the moment a step fails, judgement
-         * is needed and the rest of the turn gets it.
+         * This is affordable now precisely because there are so few steps: a
+         * request that used to be twelve cheap calls is two or three, and the
+         * difference between the two models across those is about a cent. An
+         * assistant that thinks is worth more than a cent.
          */
-        stepIndex > 0 && recovering -> ModelTier.REASONING
-        stepIndex > 0 -> ModelTier.FAST
+        stepIndex > 0 -> ModelTier.REASONING
         userMessage == null -> ModelTier.REASONING
         // Choosing between readings of a misheard sentence is judgement, not
         // lookup, and it is the step that decides what the whole turn does.

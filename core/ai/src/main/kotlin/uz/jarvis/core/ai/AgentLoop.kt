@@ -318,9 +318,21 @@ class AgentLoop(
                 deviceContext = deviceContext,
             )
 
-            // The pieces are produced on the network thread, so they travel
-            // through a channel and are emitted from this coroutine — a flow may
-            // only be emitted to by the coroutine that collects it.
+            /*
+             * The answer is collected before any of it is said out loud.
+             *
+             * It used to be spoken as it arrived, a sentence at a time, to save
+             * a second on a long reply. That stops working the moment prose and
+             * steps come in the same answer — the model writes "Готово,
+             * отправил маме" alongside the taps that will send it, and speaking
+             * that while the taps are still running is a claim about something
+             * that has not happened yet. Which of the two it is only becomes
+             * clear when the answer is complete, so nothing is said until then.
+             *
+             * The pieces are produced on the network thread, so they travel
+             * through a channel and are consumed from this coroutine — a flow
+             * may only be emitted to by the coroutine that collects it.
+             */
             val result = coroutineScope {
                 val pieces = Channel<String>(Channel.UNLIMITED)
                 val answer = async {
@@ -330,9 +342,9 @@ class AgentLoop(
                         pieces.close()
                     }
                 }
-                for (piece in pieces) {
-                    emit(AgentEvent.PartialReply(piece))
-                }
+                // Drained rather than spoken: see above.
+                @Suppress("UNUSED_VARIABLE")
+                for (piece in pieces) Unit
                 answer.await()
             }
 
@@ -404,6 +416,16 @@ class AgentLoop(
                     var needsScreenRefresh = false
 
                     /*
+                     * Whether this answer's steps all worked, with evidence.
+                     *
+                     * Set false by a failure, by a step that never ran, and by
+                     * a last step the screen would not confirm. Only while it
+                     * is true may the sentence the model wrote alongside the
+                     * steps end the turn — see [AgentDecision.CallTools].
+                     */
+                    var everythingWorked = true
+
+                    /*
                      * The last step of this answer that is allowed to run.
                      *
                      * One answer may ask for several steps — open the app, tap
@@ -442,6 +464,7 @@ class AgentLoop(
                                         "ask for the rest now you can see where the first ones landed"
                                 },
                             )
+                            everythingWorked = false
                             return@forEachIndexed
                         }
 
@@ -492,6 +515,7 @@ class AgentLoop(
                                 consecutiveFailures++
                                 recovering = true
                                 planAbandoned = true
+                                everythingWorked = false
                                 outcomes += ToolOutcomeMessage(
                                     callId = call.id,
                                     toolName = call.name,
@@ -562,6 +586,7 @@ class AgentLoop(
                                      */
                                     else -> true
                                 }
+                                if (!verified) everythingWorked = false
                                 outcomes += ToolOutcomeMessage(
                                     callId = call.id,
                                     toolName = call.name,
@@ -583,6 +608,36 @@ class AgentLoop(
                                     stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                                     executions = executions,
                                 ),
+                            ),
+                        )
+                        return@flow
+                    }
+
+                    /*
+                     * One call, one command.
+                     *
+                     * The model may write the answer in the same response as
+                     * the steps: "Открываю Telegram" with the launch, "Готово,
+                     * отправил маме" with the last tap. When every step ran,
+                     * and the screen confirmed the one that claimed to change
+                     * it, there is nothing left to decide — asking the provider
+                     * again only pays for a second call to be told what the
+                     * device already knows.
+                     *
+                     * The guard is the whole of it. One failure, one step that
+                     * never ran, one unverified effect, and the sentence is
+                     * dropped and the model gets the screen: a reply that says
+                     * "отправил" about a message that was never sent is worse
+                     * than any number of round trips.
+                     */
+                    val closing = decision.closingReply.trim()
+                    if (everythingWorked && closing.isNotEmpty()) {
+                        trace.record(AgentTrace.Stage.RESPONSE, closing, clock.nowEpochMillis())
+                        val message = AssistantMessage.Model(closing)
+                        emit(AgentEvent.Speaking(message))
+                        emit(
+                            finish(
+                                AgentOutcome(message, AgentStopReason.COMPLETED, executions),
                             ),
                         )
                         return@flow
@@ -749,6 +804,12 @@ class AgentLoop(
         )
 
         ToolErrorCode.SERVICE_UNAVAILABLE -> AssistantMessage.local(LocalMessageId.ACCESSIBILITY_UNAVAILABLE)
+
+        // The switch is on and the service is bound; it is simply not being
+        // given anything. Telling this user to grant a permission sends them to
+        // a page that already says yes, which is where the last two evenings
+        // went.
+        ToolErrorCode.SERVICE_BLIND -> AssistantMessage.local(LocalMessageId.ACCESSIBILITY_BLIND)
         ToolErrorCode.APP_NOT_INSTALLED -> AssistantMessage.local(LocalMessageId.APP_NOT_FOUND, failure.message)
         ToolErrorCode.TARGET_NOT_FOUND -> AssistantMessage.local(LocalMessageId.ELEMENT_NOT_FOUND)
         ToolErrorCode.AMBIGUOUS_TARGET -> AssistantMessage.local(LocalMessageId.AMBIGUOUS_TARGET, failure.message)

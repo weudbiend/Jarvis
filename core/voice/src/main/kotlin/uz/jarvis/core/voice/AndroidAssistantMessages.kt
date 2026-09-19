@@ -47,6 +47,7 @@ class AndroidAssistantMessages(private val context: Context) : AssistantMessageR
         LocalMessageId.TIME_BUDGET_REACHED -> string(R.string.assistant_time_budget, arguments)
         LocalMessageId.MISSING_PERMISSION -> string(R.string.assistant_missing_permission, arguments)
         LocalMessageId.ACCESSIBILITY_UNAVAILABLE -> string(R.string.assistant_accessibility_unavailable, arguments)
+        LocalMessageId.ACCESSIBILITY_BLIND -> string(R.string.assistant_accessibility_blind, arguments)
         LocalMessageId.ELEMENT_NOT_FOUND -> string(R.string.assistant_element_not_found, arguments)
         LocalMessageId.APP_NOT_FOUND -> string(R.string.assistant_app_not_found, arguments)
         LocalMessageId.AMBIGUOUS_TARGET -> string(R.string.assistant_ambiguous_target, arguments)

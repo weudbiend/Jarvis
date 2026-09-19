@@ -18,4 +18,5 @@
     <string name="role_system">System</string>
     <string name="assistant_signed_out">You are not signed in, so nothing can be asked of the assistant — every request stops here on the phone. Sign in and it works again.</string>
     <string name="assistant_open_account">Open Account</string>
+    <string name="assistant_screen_blind">JARVIS is switched on under Accessibility, but Android is handing it no screen content, so it cannot read or tap anything. Turn it off and on again there — some phones need this after every app update.</string>
 </resources>

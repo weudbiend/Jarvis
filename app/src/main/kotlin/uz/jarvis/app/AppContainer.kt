@@ -84,6 +84,7 @@ import uz.jarvis.data.repository.UsageRepositoryImpl
 import uz.jarvis.data.tools.WebSearchTool
 import uz.jarvis.domain.assistant.ConversationMessage
 import uz.jarvis.domain.assistant.MessageRole
+import uz.jarvis.domain.permission.DeviceCapability
 import uz.jarvis.domain.permission.PermissionStatus
 import uz.jarvis.domain.settings.AssistantSettings
 import java.util.UUID
@@ -351,6 +352,9 @@ class AppContainer(private val context: Context) {
         messages = AndroidAssistantMessages(context),
         settingsProvider = { settingsRepository.current() },
         onTurnBeginning = { screenWhenCalled.capture() },
+        // With the panel granted, being heard is something the user can see
+        // instantly; without it, it has to be said out loud.
+        hasVisibleFeedback = { DeviceCapability.OVERLAY in permissionManager.grantedCapabilities() },
         onTurnFinished = { request, reply ->
             shortTermMemory.recordUserTurn(request.conversationId, request.text)
             shortTermMemory.recordAssistantTurn(request.conversationId, reply)

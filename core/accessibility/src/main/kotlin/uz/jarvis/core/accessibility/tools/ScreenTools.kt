@@ -40,9 +40,19 @@ class ReadScreenTool(private val controller: AccessibilityController) : Tool {
         if (!controller.isConnected) return serviceUnavailable()
         val snapshot = controller.snapshot()
         if (snapshot.empty) {
+            val reason = snapshot.screenTitle ?: "Nothing readable on screen"
+            /*
+             * A service that hands over nothing at all is not a screen that has
+             * not drawn yet, and trying again is not going to help. It ends the
+             * turn here with the one sentence that is actually useful, instead
+             * of twelve steps of opening an app that cannot be seen — which is
+             * what a whole request looked like on the phone that found this.
+             */
+            val blind = reason == AccessibilityController.SERVICE_IS_BLIND
             return ToolResult.Failure(
-                code = ToolErrorCode.TARGET_NOT_FOUND,
-                message = snapshot.screenTitle ?: "Nothing readable on screen",
+                code = if (blind) ToolErrorCode.SERVICE_BLIND else ToolErrorCode.TARGET_NOT_FOUND,
+                message = reason,
+                recoverable = !blind,
             )
         }
         return ToolResult.Success(

@@ -8,6 +8,9 @@ import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import uz.jarvis.core.common.Clock
@@ -50,10 +53,41 @@ class AccessibilityController(
 
     // ---------------------------------------------------------------- reading
 
+    /**
+     * How many reads in a row have come back with nothing.
+     *
+     * A service that is bound and hands over no content is a real state on
+     * this hardware, and it is invisible from the settings screen: the switch
+     * says "granted", the service object exists, and every look at the screen
+     * answers nothing. The agent then drives blind — it opens an app, cannot
+     * see it, opens it again — which is exactly what a phone full of "he has no
+     * brains" looks like from the outside.
+     */
+    @Volatile
+    private var blindReads: Int = 0
+
+    private val blindState = MutableStateFlow(false)
+
+    /**
+     * True when the service is bound but has stopped handing over the screen.
+     *
+     * A flow, because the screens that need to say so are watching: being told
+     * "turn it off and on again" is the difference between a phone that works
+     * and an evening spent on a settings page that already says "granted".
+     */
+    val isBlind: StateFlow<Boolean> = blindState.asStateFlow()
+
     override suspend fun snapshot(): UiSnapshot {
         val active = service ?: return UiSnapshot.unavailable(SERVICE_NOT_RUNNING)
-        val root = readableRoot(active)
-            ?: return UiSnapshot.unavailable("No window is currently readable")
+        val root = readableRoot(active) ?: run {
+            blindReads++
+            val blind = blindReads >= BLIND_AFTER
+            blindState.value = blind
+            logger.warn(TAG, "Nothing readable (${blindReads}x): ${describeWindows(active)}")
+            return UiSnapshot.unavailable(if (blind) SERVICE_IS_BLIND else "No window is currently readable")
+        }
+        blindReads = 0
+        blindState.value = false
 
         val collected = mutableListOf<Pair<UiElement, AccessibilityNodeInfo>>()
         collect(root, depth = 0, out = collected)
@@ -182,6 +216,37 @@ class AccessibilityController(
             ?: ForegroundWindow.ownApplication(candidates, selfPackage)
             ?: return null
         return roots[chosen.index]
+    }
+
+    /**
+     * What the service actually returned, for the log.
+     *
+     * Two rounds of this were spent guessing between "the window list is empty"
+     * and "the windows are there but will not open", which have different
+     * causes and different fixes. The phone can simply say which it is.
+     */
+    private fun describeWindows(active: AccessibilityService): String {
+        val activeRoot = runCatching { active.rootInActiveWindow }.getOrNull()
+        val windows = runCatching { active.windows }.getOrNull()
+            ?: return "windows unavailable, rootInActiveWindow=${activeRoot?.packageName ?: "null"}"
+        if (windows.isEmpty()) {
+            return "no windows at all, rootInActiveWindow=${activeRoot?.packageName ?: "null"}"
+        }
+        val described = windows.joinToString("; ") { window ->
+            val root = runCatching { window.root }.getOrNull()
+            val type = when (window.type) {
+                AccessibilityWindowInfo.TYPE_APPLICATION -> "app"
+                AccessibilityWindowInfo.TYPE_SYSTEM -> "system"
+                AccessibilityWindowInfo.TYPE_INPUT_METHOD -> "keyboard"
+                else -> "type${window.type}"
+            }
+            val marks = buildString {
+                if (window.isActive) append("+active")
+                if (window.isFocused) append("+focused")
+            }
+            "$type$marks ${root?.packageName ?: "root=null"}"
+        }
+        return "${windows.size} windows [$described], rootInActiveWindow=${activeRoot?.packageName ?: "null"}"
     }
 
     private fun isOurs(node: AccessibilityNodeInfo): Boolean =
@@ -509,6 +574,22 @@ class AccessibilityController(
          * settings page that already says what they want it to say.
          */
         const val SERVICE_NOT_RUNNING = "JARVIS cannot see or touch the screen: its accessibility service is not running. If the switch is already on in Android settings, Android has stopped the service — this happens after an app update on some phones — and the user must turn it off and on again in Settings, Accessibility, JARVIS. Say that; do not report it as a permission the user has not granted."
+        /**
+         * The service is bound, and hands over nothing.
+         *
+         * A phone came back with every read failing and every permission
+         * showing as granted: the switch was on, the service object existed,
+         * and not one window would open. The agent opened Telegram, could not
+         * see it, opened it again, and spent the whole request that way — which
+         * from the outside is an assistant with no judgement rather than an
+         * assistant with no eyes. It is worth its own sentence, and the remedy
+         * is the same one Android never mentions.
+         */
+        const val SERVICE_IS_BLIND = "The accessibility service is running but Android is handing over no screen content at all — every window comes back empty. Nothing on the screen can be read or tapped until the user turns JARVIS off and on again in Settings, Accessibility (on some phones this happens after every app update). Tell them that in one sentence, and do not keep trying."
+
+        /** Reads in a row with nothing in them before we call it blindness. */
+        const val BLIND_AFTER = 2
+
         const val MAX_ELEMENTS = 80
         const val MAX_DEPTH = 40
         const val MAX_ANCESTOR_HOPS = 5

@@ -158,6 +158,17 @@ func (a *Assistant) decide(ctx context.Context, request TurnRequest, onText func
 
 	if len(choice.Message.ToolCalls) > 0 {
 		decision.Type = "tool_calls"
+		/*
+		 * Whatever the model wrote alongside the steps travels with them.
+		 *
+		 * "Готово, отправил маме", written in the same answer as the taps that
+		 * send it, ends the turn on the device when every step works and the
+		 * screen confirms the last one — so an ordinary request costs one call
+		 * to the provider instead of two. The device drops it the moment
+		 * anything fails, which is what keeps it from being a claim about
+		 * something that did not happen.
+		 */
+		decision.Text = contentToString(choice.Message.Content)
 		for _, call := range choice.Message.ToolCalls {
 			arguments := json.RawMessage(call.Function.Arguments)
 			if len(arguments) == 0 || !json.Valid(arguments) {

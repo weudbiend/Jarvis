@@ -4,6 +4,57 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — eyes first, then one call per command
+
+**Why:** a diagnostics report where every single `read_screen` came back "No
+window is currently readable". The agent opened Telegram, could not see it,
+opened it again, and spent the whole request that way — which from the outside
+is an assistant with no judgement, and was reported as exactly that. It was
+blind, and nothing anywhere said so.
+
+### Added
+
+- **Blindness has a name now.** When the service is bound and hands over nothing
+  twice in a row, the phone says so: a red banner on the main screen, a distinct
+  spoken answer, and a log line naming every window the service returned with
+  its type, its package and whether its root opened. "Grant this permission" was
+  the wrong sentence for a switch that is already on; the remedy is off and on
+  again, and that is what it now says.
+- **One call, one command.** The model may write the answer in the same reply as
+  the steps — "Готово, отправил маме" alongside the taps that send it. When every
+  step runs and the screen confirms the last one, that sentence ends the turn.
+  A plain request is now a single exchange with the provider. The guard is
+  absolute: one failure, one step that never ran, one unverified effect, and the
+  sentence is discarded and the model gets the screen.
+
+### Changed
+
+- **The wake word opens the microphone straight away.** Six seconds passed
+  between hearing the name and the recogniser starting, because the greeting had
+  to be spoken to the end first — and the user, reasonably, spoke their command
+  into those six seconds. With the panel granted it appears instantly and says
+  "Слушаю", which answers "was I heard?" faster than any sentence. Without the
+  panel, the greeting still happens.
+- **Every step reasons.** The cheap model no longer carries out the plan. "The
+  app opened on somebody else's chat, so go back first" is a step, not a plan,
+  and the model that does what it is told does not think of it. Affordable
+  because a request is two or three calls now instead of twelve — the difference
+  across them is about a cent.
+- **Nothing is spoken before it is decided.** Replies used to be read aloud a
+  sentence at a time as they arrived. With prose and steps in the same answer
+  that would mean announcing "отправил" while the taps are still running, so the
+  answer is now collected before any of it is said.
+- **A screen that is no longer in front is quoted without element ids.** The ids
+  are handles into the current reading; quoting them from the screen the user
+  called from would tap whatever now holds that number.
+
+### Tested
+
+`go test ./...` in `backend`. New device-side tests: a closing line finishes the
+command in one provider call; the same line is discarded when a step fails and
+when the screen will not confirm the last step; carrying out a plan routes to the
+reasoning model.
+
 ## Unreleased — the request that never left the phone
 
 **Why:** "the voice input does not work" turned out to be one line in a trace —

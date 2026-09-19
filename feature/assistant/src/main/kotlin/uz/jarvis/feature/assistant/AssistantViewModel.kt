@@ -33,6 +33,15 @@ class AssistantViewModel(
      * exactly like a broken microphone. It is worth a line on the screen.
      */
     signedIn: StateFlow<Boolean>,
+    /**
+     * True when the accessibility service is bound and handing over nothing.
+     *
+     * The switch says granted, the service is running, and every look at the
+     * screen comes back empty — so the assistant opens an app, cannot see it,
+     * and opens it again. From the outside that is an assistant with no
+     * judgement, and the remedy is not a permission: it is off and on again.
+     */
+    screenBlind: StateFlow<Boolean>,
     private val conversationId: String = "default",
 ) : ViewModel() {
 
@@ -41,11 +50,13 @@ class AssistantViewModel(
         conversations.observe(conversationId),
         permissions,
         signedIn,
-    ) { session, messages, permissionStatuses, hasSession ->
+        screenBlind,
+    ) { session, messages, permissionStatuses, hasSession, blind ->
         AssistantUiState(
             session = session,
             messages = messages,
             signedIn = hasSession,
+            screenBlind = blind,
             missingCriticalCapabilities = permissionStatuses
                 .filter { !it.isGranted && !it.requirement.optional }
                 .map { it.capability },
@@ -97,4 +108,6 @@ data class AssistantUiState(
     val stoppedCapabilities: List<DeviceCapability> = emptyList(),
     /** False when nothing can be asked of the backend until the user signs in. */
     val signedIn: Boolean = true,
+    /** True when the service is on but Android hands it no screen at all. */
+    val screenBlind: Boolean = false,
 )

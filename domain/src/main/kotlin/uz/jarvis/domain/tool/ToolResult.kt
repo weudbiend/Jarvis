@@ -7,6 +7,16 @@ package uz.jarvis.domain.tool
 enum class ToolErrorCode {
     MISSING_PERMISSION,
     SERVICE_UNAVAILABLE,
+
+    /**
+     * The service is bound and hands over nothing.
+     *
+     * Different from [SERVICE_UNAVAILABLE] in the only way that matters: the
+     * switch is already on, so "grant this permission" is the wrong sentence
+     * and sends the user to a settings page that agrees with them. The remedy
+     * is to turn it off and on again.
+     */
+    SERVICE_BLIND,
     INVALID_ARGUMENTS,
     TARGET_NOT_FOUND,
     APP_NOT_INSTALLED,

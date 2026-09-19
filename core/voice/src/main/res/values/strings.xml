@@ -57,4 +57,5 @@
     <string name="jarvis_listening_silent">Listening for the wake word on this device. No sound, nothing sent anywhere.</string>
     <string name="jarvis_listening_preparing">Preparing silent listening — %1$d%%. Until it is ready the wake word uses the system recogniser, which chimes.</string>
     <string name="jarvis_listening_noisy">Listening through the system recogniser, which chimes. Silent listening needs a one-off download and could not get it: %1$s</string>
+    <string name="assistant_accessibility_blind">JARVIS is switched on under Accessibility, but Android is giving it no screen content at all, so nothing can be read or tapped. Turn JARVIS off and on again in Settings → Accessibility — some phones need this after every app update.</string>
 </resources>

@@ -113,7 +113,11 @@ class BackendAssistantGateway(
     private fun decisionOf(response: AssistantMessageResponse): AgentDecision =
         when (response.type) {
             "tool_calls" -> AgentDecision.CallTools(
-                response.toolCalls.map { dto -> ToolCall(dto.id, dto.name, dto.arguments) },
+                calls = response.toolCalls.map { dto -> ToolCall(dto.id, dto.name, dto.arguments) },
+                // What the model said in the same breath as the steps. It ends
+                // the turn when the steps all work, which is what makes a plain
+                // request cost one call rather than two.
+                closingReply = response.text.orEmpty(),
             )
 
             "ask_user" -> AgentDecision.AskUser(response.text.orEmpty())

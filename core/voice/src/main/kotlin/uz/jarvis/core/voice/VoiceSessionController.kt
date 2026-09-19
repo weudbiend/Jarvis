@@ -58,6 +58,15 @@ class VoiceSessionController(
      * anybody can read may be ours. See [uz.jarvis.core.ai.InvocationScreen].
      */
     private val onTurnBeginning: suspend () -> Unit = {},
+    /**
+     * Whether the user can see that JARVIS is listening.
+     *
+     * When the panel is available it appears the moment the microphone opens
+     * and says so, which is the whole answer to "was I heard?" — and it arrives
+     * instantly, where a spoken greeting does not. Without the panel there is
+     * nothing to see, and the greeting has to be said out loud instead.
+     */
+    private val hasVisibleFeedback: () -> Boolean = { false },
     private val logger: Logger = NoOpLogger,
 ) {
 
@@ -167,17 +176,31 @@ class VoiceSessionController(
     }
 
     /**
-     * Answers the user's own name, then opens the microphone for the request.
+     * Opens the microphone for the request, answering out loud only if there is
+     * nothing to look at.
      *
-     * Being called by name and getting silence is indistinguishable from not
-     * being heard, so the user says the name again — and the microphone that
-     * opened silently records that second attempt instead of the command. The
-     * answer is spoken to the end before the microphone opens, or JARVIS
-     * transcribes its own greeting as the request.
+     * Six seconds passed between hearing the name and opening the microphone on
+     * the phone that found this: the greeting had to be spoken to the end first,
+     * because a microphone opened while JARVIS is talking transcribes JARVIS.
+     * The user, who expects what every other assistant does, says the command
+     * into those six seconds — and the recogniser, when it finally starts,
+     * hears the end of a sentence or nothing at all. That is the whole of
+     * "activation works but it never understands the command".
+     *
+     * So when the panel is there, it does the answering. It appears as the
+     * microphone opens, it says "Слушаю", and it costs nothing to show. Being
+     * called by name and getting silence is still not acceptable — it is just
+     * that a panel is a faster way to say "go on" than a sentence is.
      */
     private fun answerAndListen() {
         pauseWakeWordListening()
         greetJob?.cancel()
+
+        if (hasVisibleFeedback()) {
+            startListening(chances = CHANCES_AFTER_WAKE_WORD)
+            return
+        }
+
         // Deliberately not listenJob: startListening() returns early when that
         // job is alive, and the greeting runs inside it, so the microphone
         // would never open.
