@@ -12,6 +12,17 @@ import (
 	"github.com/weudbiend/jarvis/backend/internal/store"
 )
 
+// tokenUsage carries the four counts the estimate needs, in one place so the
+// three call sites cannot drift apart.
+func tokenUsage(decision ai.Decision) ai.TokenUsage {
+	return ai.TokenUsage{
+		Input:      decision.InputTokens,
+		CacheRead:  decision.CacheReadTokens,
+		CacheWrite: decision.CacheWriteTokens,
+		Output:     decision.OutputTokens,
+	}
+}
+
 type assistantMessageRequest struct {
 	ConversationID string `json:"conversation_id"`
 	Message        string `json:"message"`
@@ -100,7 +111,7 @@ func (s *Server) handleAssistantMessage(w http.ResponseWriter, r *http.Request) 
 			Model:            decision.Model,
 			InputTokens:      decision.InputTokens,
 			OutputTokens:     decision.OutputTokens,
-			EstimatedCostUSD: ai.EstimateCostUSD(decision.Model, decision.InputTokens, decision.OutputTokens),
+			EstimatedCostUSD: ai.EstimateCostUSD(decision.Model, tokenUsage(decision)),
 		},
 	})
 }
@@ -202,7 +213,7 @@ func (s *Server) handleAssistantStream(w http.ResponseWriter, r *http.Request) {
 			Model:            decision.Model,
 			InputTokens:      decision.InputTokens,
 			OutputTokens:     decision.OutputTokens,
-			EstimatedCostUSD: ai.EstimateCostUSD(decision.Model, decision.InputTokens, decision.OutputTokens),
+			EstimatedCostUSD: ai.EstimateCostUSD(decision.Model, tokenUsage(decision)),
 		},
 	})
 }
@@ -304,7 +315,7 @@ func (s *Server) recordUsage(r *http.Request, user string, decision ai.Decision)
 		Model:        decision.Model,
 		InputTokens:  decision.InputTokens,
 		OutputTokens: decision.OutputTokens,
-		CostUSD:      ai.EstimateCostUSD(decision.Model, decision.InputTokens, decision.OutputTokens),
+		CostUSD:      ai.EstimateCostUSD(decision.Model, tokenUsage(decision)),
 	})
 	if err != nil {
 		s.logger.Error("could not record usage", "error", err.Error())

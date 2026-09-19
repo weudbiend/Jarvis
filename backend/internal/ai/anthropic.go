@@ -110,6 +110,19 @@ func (c *AnthropicClient) params(request ChatRequest) anthropic.MessageNewParams
 		system[len(system)-1].CacheControl = anthropic.NewCacheControlEphemeralParam()
 		params.System = system
 	}
+	/*
+	 * A second breakpoint at the end of the conversation.
+	 *
+	 * One request is not one question. A request like "open Telegram and write
+	 * to Мама" is ten or more steps, each its own call carrying everything that
+	 * came before it plus a fresh screen — so the tenth step pays for the first
+	 * nine all over again. Marking the end of the conversation means every step
+	 * after the first reads that history back at a tenth of the price instead.
+	 *
+	 * The breakpoint goes on the last block of the last message because the
+	 * cache matches on a prefix: the next step appends to exactly this point.
+	 */
+	cacheConversation(params.Messages)
 	if request.Temperature > 0 && acceptsSampling(request.Model) {
 		params.Temperature = anthropic.Float(float64(request.Temperature))
 	}
@@ -117,6 +130,30 @@ func (c *AnthropicClient) params(request ChatRequest) anthropic.MessageNewParams
 		params.Tools = tools
 	}
 	return params
+}
+
+// cacheConversation marks the end of the message list as a cache breakpoint.
+//
+// Silent when there is nothing to mark, and silent below a model's minimum
+// cacheable prefix — which is the right behaviour either way: a prefix too
+// short to cache is also too short to be worth caching.
+func cacheConversation(messages []anthropic.MessageParam) {
+	if len(messages) == 0 {
+		return
+	}
+	blocks := messages[len(messages)-1].Content
+	if len(blocks) == 0 {
+		return
+	}
+	last := &blocks[len(blocks)-1]
+	switch {
+	case last.OfText != nil:
+		last.OfText.CacheControl = anthropic.NewCacheControlEphemeralParam()
+	case last.OfImage != nil:
+		last.OfImage.CacheControl = anthropic.NewCacheControlEphemeralParam()
+	case last.OfToolResult != nil:
+		last.OfToolResult.CacheControl = anthropic.NewCacheControlEphemeralParam()
+	}
 }
 
 // modelsWithoutSampling are the model families that removed temperature, top_p
@@ -305,10 +342,13 @@ func anthropicResponse(message *anthropic.Message) ChatResponse {
 		FinishReason: string(message.StopReason),
 	}}
 	// Cached tokens are counted separately by the API but are still input the
-	// user was billed for, so the panel sees the true total. Cache reads cost
-	// less than fresh input, which makes the estimate an upper bound.
+	// user was billed for, so the panel sees the true total — and the split is
+	// carried alongside it, because the three kinds are charged at three
+	// different rates and adding them up at the input rate overstates the bill.
 	response.Usage.PromptTokens = int(message.Usage.InputTokens +
 		message.Usage.CacheReadInputTokens + message.Usage.CacheCreationInputTokens)
+	response.Usage.CacheReadTokens = int(message.Usage.CacheReadInputTokens)
+	response.Usage.CacheWriteTokens = int(message.Usage.CacheCreationInputTokens)
 	response.Usage.CompletionTokens = int(message.Usage.OutputTokens)
 	return response
 }

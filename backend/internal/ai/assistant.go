@@ -44,6 +44,9 @@ type Decision struct {
 	Model        string         `json:"-"`
 	InputTokens  int            `json:"-"`
 	OutputTokens int            `json:"-"`
+	// Of InputTokens, the parts served from and written to the prompt cache.
+	CacheReadTokens  int `json:"-"`
+	CacheWriteTokens int `json:"-"`
 }
 
 type DecisionCall struct {
@@ -133,9 +136,11 @@ func (a *Assistant) decide(ctx context.Context, request TurnRequest, onText func
 
 	choice := response.Choices[0]
 	decision := Decision{
-		Model:        model,
-		InputTokens:  response.Usage.PromptTokens,
-		OutputTokens: response.Usage.CompletionTokens,
+		Model:            model,
+		InputTokens:      response.Usage.PromptTokens,
+		OutputTokens:     response.Usage.CompletionTokens,
+		CacheReadTokens:  response.Usage.CacheReadTokens,
+		CacheWriteTokens: response.Usage.CacheWriteTokens,
 	}
 
 	if len(choice.Message.ToolCalls) > 0 {
@@ -187,11 +192,13 @@ func (a *Assistant) Describe(ctx context.Context, question, base64PNG, language 
 		return Decision{}, fmt.Errorf("model %s: %w", model, err)
 	}
 	return Decision{
-		Type:         "respond",
-		Text:         contentToString(response.Choices[0].Message.Content),
-		Model:        model,
-		InputTokens:  response.Usage.PromptTokens,
-		OutputTokens: response.Usage.CompletionTokens,
+		Type:             "respond",
+		Text:             contentToString(response.Choices[0].Message.Content),
+		Model:            model,
+		InputTokens:      response.Usage.PromptTokens,
+		OutputTokens:     response.Usage.CompletionTokens,
+		CacheReadTokens:  response.Usage.CacheReadTokens,
+		CacheWriteTokens: response.Usage.CacheWriteTokens,
 	}, nil
 }
 

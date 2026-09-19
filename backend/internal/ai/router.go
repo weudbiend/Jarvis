@@ -53,11 +53,42 @@ var pricePerMillionTokens = map[string]struct{ Input, Output float64 }{
 	"claude-opus-5":    {Input: 5.00, Output: 25.00},
 }
 
-func EstimateCostUSD(model string, inputTokens, outputTokens int) float64 {
+// TokenUsage is what one request actually consumed.
+//
+// Input is the whole prompt, cached parts included; CacheRead and CacheWrite
+// are the parts of it that came from or went into the prompt cache. They are
+// separate because they are charged separately, and treating them as ordinary
+// input is not a rounding error: on a request whose prompt is nine tenths
+// cached it overstates the bill roughly fourfold.
+type TokenUsage struct {
+	Input      int
+	CacheRead  int
+	CacheWrite int
+	Output     int
+}
+
+const (
+	// A cache hit costs a tenth of fresh input, and writing one costs a
+	// quarter more than fresh input — the price of the next nine reads.
+	cacheReadRate  = 0.10
+	cacheWriteRate = 1.25
+)
+
+func EstimateCostUSD(model string, usage TokenUsage) float64 {
 	price, ok := pricePerMillionTokens[model]
 	if !ok {
 		// Unknown model: report zero rather than a made-up number.
 		return 0
 	}
-	return (float64(inputTokens)*price.Input + float64(outputTokens)*price.Output) / 1_000_000
+	// Whatever was not read from or written to the cache was charged in full.
+	// Clamped at zero because a provider that reports the three inconsistently
+	// should make the estimate wrong, not negative.
+	fresh := usage.Input - usage.CacheRead - usage.CacheWrite
+	if fresh < 0 {
+		fresh = 0
+	}
+	return (float64(fresh)*price.Input +
+		float64(usage.CacheRead)*price.Input*cacheReadRate +
+		float64(usage.CacheWrite)*price.Input*cacheWriteRate +
+		float64(usage.Output)*price.Output) / 1_000_000
 }

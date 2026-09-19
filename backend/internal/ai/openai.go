@@ -81,6 +81,13 @@ type ChatResponse struct {
 	Usage struct {
 		PromptTokens     int `json:"prompt_tokens"`
 		CompletionTokens int `json:"completion_tokens"`
+		// Of PromptTokens, how many were served from or written to the prompt
+		// cache. They are part of the total but are not billed at the input
+		// rate: a read is a tenth of it, a write a quarter more. Counting them
+		// as ordinary input is what made a month of use look four times its
+		// real price on the usage screen.
+		CacheReadTokens  int `json:"cache_read_tokens,omitempty"`
+		CacheWriteTokens int `json:"cache_write_tokens,omitempty"`
 	} `json:"usage"`
 	Error *struct {
 		Message string `json:"message"`

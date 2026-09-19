@@ -24,11 +24,11 @@ func TestModelRouting(t *testing.T) {
 }
 
 func TestEstimateCost(t *testing.T) {
-	cost := EstimateCostUSD("gpt-4o-mini", 1_000_000, 1_000_000)
+	cost := EstimateCostUSD("gpt-4o-mini", TokenUsage{Input: 1_000_000, Output: 1_000_000})
 	if cost < 0.74 || cost > 0.76 {
 		t.Fatalf("unexpected cost estimate: %f", cost)
 	}
-	if EstimateCostUSD("some-unknown-model", 1000, 1000) != 0 {
+	if EstimateCostUSD("some-unknown-model", TokenUsage{Input: 1000, Output: 1000}) != 0 {
 		t.Fatal("an unknown model must report zero rather than a guess")
 	}
 }
@@ -72,5 +72,42 @@ func TestSystemPromptStatesTheNonNegotiables(t *testing.T) {
 		if !strings.Contains(prompt, requirement) {
 			t.Errorf("system prompt is missing %q", requirement)
 		}
+	}
+}
+
+// TestEstimateCostUSDPricesCacheSeparately pins the fix for a usage screen that
+// read $2.59 for a month in which most of the input was cache hits. Counting a
+// cache read as fresh input overstates it by a factor of ten on that part of
+// the prompt, which for an agent — where every step resends the whole
+// conversation — is most of the bill.
+func TestEstimateCostUSDPricesCacheSeparately(t *testing.T) {
+	// A million input tokens on Sonnet 5, nine tenths of them cache hits.
+	cached := EstimateCostUSD("claude-sonnet-5", TokenUsage{
+		Input:     1_000_000,
+		CacheRead: 900_000,
+	})
+	fresh := EstimateCostUSD("claude-sonnet-5", TokenUsage{Input: 1_000_000})
+
+	// $0.20 against $2.00.
+	if cached >= fresh/5 {
+		t.Fatalf("cache reads priced as fresh input: %v vs %v", cached, fresh)
+	}
+	if cached <= 0 {
+		t.Fatalf("cache reads are cheap, not free: %v", cached)
+	}
+}
+
+// TestEstimateCostUSDCountsCacheWritesAsDearer guards the other direction:
+// writing a cache entry costs more than fresh input, and pretending otherwise
+// would understate the first request of every conversation.
+func TestEstimateCostUSDCountsCacheWritesAsDearer(t *testing.T) {
+	written := EstimateCostUSD("claude-sonnet-5", TokenUsage{
+		Input:      1_000_000,
+		CacheWrite: 1_000_000,
+	})
+	fresh := EstimateCostUSD("claude-sonnet-5", TokenUsage{Input: 1_000_000})
+
+	if written <= fresh {
+		t.Fatalf("a cache write should cost more than fresh input: %v vs %v", written, fresh)
 	}
 }
