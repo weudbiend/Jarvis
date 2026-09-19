@@ -48,7 +48,7 @@ class ReadScreenTool(private val controller: AccessibilityController) : Tool {
              * of twelve steps of opening an app that cannot be seen — which is
              * what a whole request looked like on the phone that found this.
              */
-            val blind = reason == AccessibilityController.SERVICE_IS_BLIND
+            val blind = controller.isBlind.value
             return ToolResult.Failure(
                 code = if (blind) ToolErrorCode.SERVICE_BLIND else ToolErrorCode.TARGET_NOT_FOUND,
                 message = reason,
