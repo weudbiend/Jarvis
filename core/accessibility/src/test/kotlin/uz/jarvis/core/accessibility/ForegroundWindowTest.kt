@@ -90,11 +90,30 @@ class ForegroundWindowTest {
     }
 
     @Test
-    fun `a window whose root could not be read is still a candidate`() {
-        // getRoot() returns null often enough that discarding those windows
-        // would bring back the "no window is currently readable" failure.
-        val unknown = window(packageName = null, active = true)
+    fun `a window whose root could not be read never reaches the chooser`() {
+        /*
+         * This test used to assert the opposite, and the opposite broke every
+         * screen read on the device. getRoot() returns null routinely — the
+         * status bar, a window mid transition — and such a window was winning
+         * on isActive, which meant answering "no window is currently readable"
+         * with Telegram open and readable one place further down the list.
+         *
+         * The caller now leaves those windows out entirely, so a candidate that
+         * reaches here is one whose tree is in hand. A null package is still
+         * allowed: that is a window we can read but whose owner we do not know.
+         */
+        val readableButAnonymous = window(packageName = null, active = true)
 
-        assertEquals(unknown, ForegroundWindow.choose(listOf(unknown), us))
+        assertEquals(readableButAnonymous, ForegroundWindow.choose(listOf(readableButAnonymous), us))
+    }
+
+    @Test
+    fun `an app window beats an anonymous one that happens to be active`() {
+        // The shape of the failure on the phone: something with no package was
+        // active, and the app everybody was looking at was further down.
+        val anonymous = window(packageName = null, application = false, active = true)
+        val telegramWindow = window(telegram)
+
+        assertEquals(telegramWindow, ForegroundWindow.choose(listOf(anonymous, telegramWindow), us))
     }
 }

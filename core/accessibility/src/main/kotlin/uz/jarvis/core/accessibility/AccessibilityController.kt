@@ -124,7 +124,11 @@ class AccessibilityController(
             readableRootNow(active)?.let { return it }
             if (attempt < ROOT_ATTEMPTS - 1) delay(ROOT_RETRY_MILLIS)
         }
-        return null
+        // Nothing but JARVIS is readable after a second of asking. Reading our
+        // own screen, and saying it is ours, beats reporting the screen
+        // unreadable: the model knows what its own window in front means, and
+        // "I cannot see anything" ends the request.
+        return active.rootInActiveWindow
     }
 
     /**
@@ -149,16 +153,28 @@ class AccessibilityController(
         val windows = runCatching { active.windows }.getOrNull().orEmpty()
         if (windows.isEmpty()) return null
 
-        // The root is fetched once per window because the package name lives on
-        // it and not on the window, and because it is what we return.
+        /*
+         * Only windows we can actually read are candidates.
+         *
+         * getRoot() returns null routinely — the status bar, a window mid
+         * transition, one the system will not hand over. Such a window was
+         * still being offered as the answer, and picking it meant returning
+         * nothing: "No window is currently readable" while Telegram was open
+         * and readable one place further down the list. Every screen read in a
+         * request failed that way, so nothing after the first step could work.
+         *
+         * The root is fetched once per window anyway, because the package name
+         * lives on it and not on the window, and because it is what we return.
+         */
         val roots = windows.map { window -> runCatching { window.root }.getOrNull() }
-        val candidates = windows.mapIndexed { position, window ->
+        val candidates = windows.mapIndexedNotNull { position, window ->
+            val root = roots[position] ?: return@mapIndexedNotNull null
             ForegroundWindow.Candidate(
                 index = position,
                 isApplication = window.type == AccessibilityWindowInfo.TYPE_APPLICATION,
                 isActive = window.isActive,
                 isFocused = window.isFocused,
-                packageName = roots[position]?.packageName?.toString(),
+                packageName = root.packageName?.toString(),
             )
         }
 
