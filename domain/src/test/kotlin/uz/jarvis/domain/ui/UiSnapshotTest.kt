@@ -34,6 +34,21 @@ class UiSnapshotTest {
     }
 
     @Test
+    fun `an element with nothing to say is left out`() {
+        // "e20 button" with no label and no id is a line the model cannot act
+        // on, and every screen of every step was paying for a handful of them.
+        val rendered = snapshot(
+            listOf(
+                element("e1", text = "Send", clickable = true),
+                element("e2", clickable = true),
+            ),
+        ).toPromptText()
+
+        assertTrue(rendered, rendered.contains("e1"))
+        assertTrue(rendered, !rendered.contains("e2"))
+    }
+
+    @Test
     fun `puts interactive elements first`() {
         val rendered = snapshot(
             listOf(

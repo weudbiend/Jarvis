@@ -75,7 +75,16 @@ data class UiSnapshot(
      * truncated so that a busy screen cannot blow up the context window
      * (README §17, §33 — token cost is a product requirement).
      */
-    fun toPromptText(maxElements: Int = DEFAULT_MAX_ELEMENTS, maxTextLength: Int = 80): String {
+    /**
+     * @param maxTextLength how much of a label to send.
+     *
+     * Sixty, not eighty. Accessibility labels are written to be read aloud, so
+     * a single YouTube row arrives as "Воспроизвести видео «24 минуты 55
+     * секунд» — на канале «Перейти на канал KINOKOS»" — and forty of those is
+     * most of what a step costs. Sixty characters still names the thing; the
+     * tail is the screen reader's grammar, not information.
+     */
+    fun toPromptText(maxElements: Int = DEFAULT_MAX_ELEMENTS, maxTextLength: Int = 60): String {
         val header = buildString {
             append("app=").append(appLabel ?: packageName ?: "unknown")
             screenTitle?.let { append(" screen=\"").append(it.take(maxTextLength)).append('"') }
@@ -84,6 +93,9 @@ data class UiSnapshot(
         if (elements.isEmpty()) return "$header\n(no readable elements)"
 
         val lines = elements.asSequence()
+            // An element with no label and no id says nothing: "e20 button" is
+            // a line the model cannot act on and pays for on every step.
+            .filter { !it.label.isNullOrBlank() || it.resourceId != null }
             .sortedByDescending { it.interactionScore() }
             .take(maxElements)
             .map { element ->

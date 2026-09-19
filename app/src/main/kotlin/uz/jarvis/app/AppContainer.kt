@@ -304,14 +304,16 @@ class AppContainer(private val context: Context) {
      * first launch — and the wrapper fetches the model in the background and
      * switches over the moment it lands.
      */
+    private val offlineWakeWord = OfflineWakeWordDetector(
+        context = context,
+        modelStore = wakeWordModelStore,
+        wakeWordProvider = { settingsState.value.voice.wakeWord },
+        languageTagProvider = { settingsState.value.language.tag },
+        logger = logger,
+    )
+
     private val wakeWordDetector = PreferOfflineWakeWordDetector(
-        offline = OfflineWakeWordDetector(
-            context = context,
-            modelStore = wakeWordModelStore,
-            wakeWordProvider = { settingsState.value.voice.wakeWord },
-            languageTagProvider = { settingsState.value.language.tag },
-            logger = logger,
-        ),
+        offline = offlineWakeWord,
         fallback = ContinuousWakeWordDetector(
             context = context,
             recognizer = speechRecognizer,
@@ -392,6 +394,20 @@ class AppContainer(private val context: Context) {
      * any more, and the setting has to be followed from the moment there is
      * anything to follow it with.
      */
+    /**
+     * Closes the loop between the voice session and the wake word.
+     *
+     * The detector must not open the microphone while a request is using it.
+     * The session already cancels the detector when a turn starts; this is the
+     * belt to that pair of braces, because a cancellation that arrives a frame
+     * late costs the user's whole sentence.
+     */
+    private fun keepWakeWordOffTheMicrophone() {
+        offlineWakeWord.microphoneBusy = {
+            voiceSession.state.value.microphone == uz.jarvis.core.audio.MicrophoneState.LISTENING
+        }
+    }
+
     private fun observeWakeWordPreference() {
         appScope.launch {
             settingsRepository.observe().collect { syncWakeWordService(it.voice.wakeWordEnabled) }
@@ -437,6 +453,7 @@ class AppContainer(private val context: Context) {
      * wake-word observer touches is declared by this point.
      */
     init {
+        keepWakeWordOffTheMicrophone()
         observeWakeWordPreference()
     }
 

@@ -60,6 +60,24 @@ class OfflineWakeWordDetector(
 
     override val wakeWord: String get() = wakeWordProvider()
 
+    /**
+     * Whether the microphone belongs to a request right now.
+     *
+     * Set at wiring time from the voice session. The detector reads the
+     * microphone directly, and opening it while the platform recogniser has it
+     * hands that recogniser silence — which is how a user who had just said
+     * "Джарвис" and then given a command watched nothing happen and nothing
+     * appear in the conversation. The log showed it plainly: a recognition
+     * session started, and three seconds later this detector opened the
+     * microphone underneath it.
+     *
+     * The voice session cancelling this detector is supposed to prevent that,
+     * and mostly does. This is the guard that does not depend on a job being
+     * cancelled in time.
+     */
+    @Volatile
+    var microphoneBusy: () -> Boolean = { false }
+
     private val hasMicrophone: Boolean
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -88,6 +106,13 @@ class OfflineWakeWordDetector(
 
         try {
             while (currentCoroutineContext().isActive) {
+                // Someone else in this app is using the microphone for a real
+                // request. Waiting costs a wake word nobody said; not waiting
+                // costs the command they did.
+                if (microphoneBusy()) {
+                    delay(BUSY_POLL_MILLIS)
+                    continue
+                }
                 val heard = session(loaded)
                 if (heard != null) {
                     // Hearing the name is the end of this detector's job. What
@@ -297,6 +322,9 @@ class OfflineWakeWordDetector(
 
         /** How long to leave the microphone alone when another app has it. */
         const val REOPEN_MILLIS = 500L
+
+        /** How often to look again while a request holds the microphone. */
+        const val BUSY_POLL_MILLIS = 300L
 
         /** Enough of a transcript to tell a real activation from a mishearing. */
         const val MAX_LOGGED = 40

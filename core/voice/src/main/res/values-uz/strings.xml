@@ -29,6 +29,7 @@
     <string name="assistant_tool_failed">Bajara olmadim: %1$s</string>
     <string name="assistant_server_too_old">Server bu ilovadan eski va uning so\'rovlarini rad etyapti. Serverda jarvis-update ni bajaring va qaytadan urinib ko\'ring.</string>
     <string name="assistant_wake_word_stopped">Uyg\'otuvchi so\'zni tinglashni to\'xtatdim — nutqni aniqlash doim uzilib qoldi. Aloqani tekshiring va qaytadan yoqing.</string>
+    <string name="assistant_not_understood">Eshitmadim — yana bir marta ayting.</string>
 
     <string-array name="assistant_wake_acknowledged">
         <item>Ha, qanday yordam bera olaman?</item>

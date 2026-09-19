@@ -251,7 +251,9 @@ class VoiceSessionController(
             var left = chances.coerceAtLeast(1)
             while (left > 0 && isActive) {
                 left--
-                val failure = listenOnce(settings) ?: return@launch
+                val outcome = listenOnce(settings)
+                if (outcome is Heard) return@launch
+                val failure = (outcome as Ended).error
                 val silence = failure.reason == SpeechError.NO_MATCH ||
                     failure.reason == SpeechError.SPEECH_TIMEOUT
                 if (left > 0 && silence) {
@@ -276,13 +278,13 @@ class VoiceSessionController(
      * @return null when something was said and submitted, or the error that
      *   ended the session.
      */
-    private suspend fun listenOnce(settings: AssistantSettings): SpeechEvent.Error? {
+    private suspend fun listenOnce(settings: AssistantSettings): ListenOutcome {
         _state.value = _state.value.copy(
             microphone = MicrophoneState.LISTENING,
             partialTranscript = "",
             error = null,
         )
-        var outcome: SpeechEvent.Error? = null
+        var outcome: ListenOutcome? = null
         speechRecognizer.listen(settings.language.tag).collect { event ->
             when (event) {
                 is SpeechEvent.ReadyForSpeech -> Unit
@@ -293,7 +295,7 @@ class VoiceSessionController(
                     _state.value = _state.value.copy(partialTranscript = event.text)
 
                 is SpeechEvent.FinalTranscript -> {
-                    outcome = null
+                    outcome = Heard
                     _state.value = _state.value.copy(
                         microphone = MicrophoneState.IDLE,
                         partialTranscript = "",
@@ -304,7 +306,7 @@ class VoiceSessionController(
                 is SpeechEvent.Error -> {
                     // What to tell the user is the caller's decision: it is the
                     // one that knows whether another attempt is coming.
-                    outcome = event
+                    outcome = Ended(event)
                     _state.value = _state.value.copy(
                         microphone = MicrophoneState.IDLE,
                         partialTranscript = "",
@@ -312,8 +314,28 @@ class VoiceSessionController(
                 }
             }
         }
-        return outcome
+        /*
+         * A session that ends with neither a transcript nor an error.
+         *
+         * It happens — the recogniser's stream simply closes — and it used to
+         * read as "something was said and submitted", so the turn ended having
+         * heard nothing, said nothing and recorded nothing. From the outside
+         * that is a command that vanished. It counts as silence now, which
+         * means the second chance still happens and the user is told.
+         */
+        return outcome ?: Ended(
+            SpeechEvent.Error(SpeechError.NO_MATCH, messages.render(AssistantMessage.local(LocalMessageId.NOT_UNDERSTOOD))),
+        )
     }
+
+    /** What one recognition session came to. */
+    private sealed interface ListenOutcome
+
+    /** Something was said, and has already been submitted. */
+    private data object Heard : ListenOutcome
+
+    /** Nothing usable was heard, for this reason. */
+    private data class Ended(val error: SpeechEvent.Error) : ListenOutcome
 
     fun stopListening() {
         listenJob?.cancel()

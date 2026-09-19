@@ -52,6 +52,15 @@ enum class LocalMessageId {
      */
     WAKE_WORD_STOPPED,
 
+    /**
+     * The microphone was open and produced neither words nor an error.
+     *
+     * It reads as "the recogniser gave up silently", which is different from
+     * "you said nothing" only in whose fault it is — and the user needs the
+     * same thing either way: to know they were not heard, and to say it again.
+     */
+    NOT_UNDERSTOOD,
+
     /** A deterministic local action finished. */
     ACK_DONE,
 
