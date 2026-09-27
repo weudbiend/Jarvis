@@ -24,6 +24,8 @@ import uz.jarvis.domain.assistant.InputChannel
 import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.assistant.ModelTier
 import uz.jarvis.domain.assistant.PendingConfirmation
+import uz.jarvis.domain.automation.Protocol
+import uz.jarvis.domain.automation.ProtocolStep
 import uz.jarvis.domain.permission.DeviceCapability
 import uz.jarvis.domain.settings.AssistantSettings
 import uz.jarvis.domain.settings.ConfirmationLevel
@@ -154,6 +156,7 @@ class AgentLoopTest {
         gateway: ScriptedGateway = ScriptedGateway(decisions),
         ui: UiObserver = DisconnectedUi,
         settings: AssistantSettings = AssistantSettings(),
+        protocols: List<Protocol> = emptyList(),
     ): Pair<AgentLoop, ScriptedGateway> {
         val registry = ToolRegistry(tools)
         val executor = ToolExecutor(
@@ -175,6 +178,7 @@ class AgentLoopTest {
             ),
             connectivity = { online },
             settingsProvider = { settings },
+            protocols = { protocols },
             screenVerifier = ScreenVerifier(ui, selfPackage = SELF_PACKAGE),
         )
         return loop to gateway
@@ -1060,6 +1064,89 @@ class AgentLoopTest {
         assertEquals(1, back.calls.size)
         // The tool never sees the condition: it takes a target and acts.
         assertTrue(back.calls.single().toString(), back.calls.single().asMap().isEmpty())
+    }
+
+    @Test
+    fun `a command the user saved runs without asking anybody`() = runTest {
+        /*
+         * The cheapest request there is: no model, no network, no tokens. The
+         * gateway must not be touched at all — that is the entire feature.
+         */
+        val open = FakeTool(
+            openAppSpec,
+            ToolResult.Success("Opened Telegram", mapOf("package" to "org.telegram.messenger"), verified = false),
+        )
+        val type = FakeTool(typeSpec, ToolResult.Success("Typed"))
+        val saved = Protocol(
+            id = "1",
+            name = "напиши маме",
+            steps = listOf(
+                ProtocolStep("open_app", mapOf("app_name" to "Telegram")),
+                ProtocolStep("type_text", mapOf("text" to Protocol.SLOT)),
+            ),
+        )
+
+        val (loop, gateway) = loop(
+            tools = listOf(open, type),
+            decisions = mutableListOf(),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+            protocols = listOf(saved),
+        )
+
+        val outcome = outcomeOf(loop.handle(request("напиши маме что опаздываю")).toList())
+
+        assertEquals(AgentStopReason.COMPLETED, outcome.stopReason)
+        assertTrue(gateway.requests.isEmpty())
+        assertEquals(1, open.calls.size)
+        // What the user said after the name is what got typed.
+        assertEquals("что опаздываю", type.calls.single().string("text"))
+    }
+
+    @Test
+    fun `a protocol that breaks says so instead of quietly doing something else`() = runTest {
+        val click = FakeTool(
+            clickSpec,
+            ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, "no element says Мама", recoverable = true),
+        )
+        val saved = Protocol(
+            id = "1",
+            name = "открой маму",
+            steps = listOf(ProtocolStep("click_element", mapOf("text" to "Мама"))),
+        )
+
+        val (loop, gateway) = loop(
+            tools = listOf(click),
+            decisions = mutableListOf(),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+            protocols = listOf(saved),
+        )
+
+        val outcome = outcomeOf(loop.handle(request("открой маму")).toList())
+
+        // Named, not silently handed to the model: the user asked for this
+        // protocol, and an assistant that does something else instead is the
+        // opposite of what a saved command is for.
+        assertEquals(AgentStopReason.UNRECOVERABLE_FAILURE, outcome.stopReason)
+        assertEquals(LocalMessageId.PROTOCOL_STEP_FAILED, (outcome.reply as AssistantMessage.Local).id)
+        assertTrue(gateway.requests.isEmpty())
+    }
+
+    @Test
+    fun `a request that is not a saved command still goes to the model`() = runTest {
+        val saved = Protocol(
+            id = "1",
+            name = "напиши маме",
+            steps = listOf(ProtocolStep("open_app", mapOf("app_name" to "Telegram"))),
+        )
+        val (loop, gateway) = loop(
+            tools = emptyList(),
+            decisions = mutableListOf(AgentDecision.Respond("Погода хорошая.")),
+            protocols = listOf(saved),
+        )
+
+        loop.handle(request("что там по погоде")).toList()
+
+        assertEquals(1, gateway.requests.size)
     }
 
     private val sharingTheWholeScreen = AssistantSettings(

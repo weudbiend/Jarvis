@@ -15,4 +15,6 @@
     <string name="nav_menu">Menu</string>
     <string name="diagnostics_share_title">Send diagnostics</string>
     <string name="diagnostics_share_subject">JARVIS diagnostics</string>
+    <string name="protocols_share_title">Send commands</string>
+    <string name="nav_protocols">My commands</string>
 </resources>

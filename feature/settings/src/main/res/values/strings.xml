@@ -77,4 +77,19 @@
     <string name="diagnostics_ok">ok</string>
     <string name="diagnostics_ok_unverified">ok (unverified)</string>
     <string name="diagnostics_awaiting_confirmation">waiting for confirmation</string>
+    <string name="protocols_intro">Your own commands. Say the name and JARVIS runs the steps — no thinking, no cost. Tick several to run them one after another or send them all at once.</string>
+    <string name="protocols_empty">Nothing saved yet. Do something, then say "remember that as…" and give it a name.</string>
+    <string name="protocols_run">Run</string>
+    <string name="protocols_run_selected">Run %1$d</string>
+    <string name="protocols_share_selected">Share</string>
+    <string name="protocols_delete_selected">Delete</string>
+    <string name="protocols_select_all">Select all</string>
+    <string name="protocols_import">Import</string>
+    <string name="protocols_import_hint">Paste what somebody sent you.</string>
+    <string name="protocols_import_read">Read it</string>
+    <string name="protocols_import_title">%1$d commands from somebody else</string>
+    <string name="protocols_import_keep">Keep them</string>
+    <string name="protocols_import_sensitive">These steps can send, call or delete. Read them before you keep them.</string>
+    <string name="protocols_imported">received from somebody else</string>
+    <string name="protocols_cancel">Cancel</string>
 </resources>

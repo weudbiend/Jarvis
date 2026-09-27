@@ -112,6 +112,15 @@ enum class LocalMessageId {
     /** A capability is missing. Argument: capability name. */
     MISSING_PERMISSION,
 
+    /** A protocol of the user's own ran to the end. Takes its name. */
+    PROTOCOL_DONE,
+
+    /** A protocol stopped part way. Takes its name and the step number. */
+    PROTOCOL_STEP_FAILED,
+
+    /** A protocol was saved under a name. Takes the name. */
+    PROTOCOL_SAVED,
+
     /** The accessibility service is not running. */
     ACCESSIBILITY_UNAVAILABLE,
 

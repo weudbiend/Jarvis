@@ -29,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import uz.jarvis.domain.permission.PermissionStatus
+import uz.jarvis.domain.tool.ToolSensitivity
 import uz.jarvis.feature.assistant.AssistantScreen
 import uz.jarvis.feature.assistant.AssistantViewModel
 import uz.jarvis.feature.assistant.ConversationScreen
@@ -39,9 +40,12 @@ import uz.jarvis.feature.settings.AccountScreen
 import uz.jarvis.feature.settings.CapabilitiesScreen
 import uz.jarvis.feature.settings.DiagnosticsScreen
 import uz.jarvis.feature.settings.PrivacyScreen
+import uz.jarvis.feature.settings.ProtocolsScreen
+import uz.jarvis.feature.settings.ProtocolsViewModel
 import uz.jarvis.feature.settings.SettingsViewModel
 import uz.jarvis.feature.settings.UsageScreen
 import uz.jarvis.feature.settings.VoiceSettingsScreen
+import java.util.UUID
 
 /** The ten screens listed in README §37, behind one nav graph. */
 enum class JarvisDestination(val route: String, @StringRes val title: Int) {
@@ -55,6 +59,9 @@ enum class JarvisDestination(val route: String, @StringRes val title: Int) {
     ACCOUNT("account", R.string.nav_account),
     PRIVACY("privacy", R.string.nav_privacy),
     DIAGNOSTICS("diagnostics", R.string.nav_diagnostics),
+
+    /** The user's own commands: run them, share them, keep the ones they are sent. */
+    PROTOCOLS("protocols", R.string.nav_protocols),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +72,7 @@ fun JarvisApp(
     onRequestPermission: (PermissionStatus) -> Unit,
     onOpenSettingsFor: (PermissionStatus) -> Unit,
     onShareDiagnostics: (String) -> Unit,
+    onShareText: (String) -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -191,6 +199,40 @@ fun JarvisApp(
                     entries = entries,
                     onDelete = memoryViewModel::forget,
                     onDeleteAll = memoryViewModel::forgetAll,
+                )
+            }
+
+            composable(JarvisDestination.PROTOCOLS.route) {
+                val protocolsViewModel: ProtocolsViewModel = viewModel {
+                    ProtocolsViewModel(
+                        protocols = container.protocolRepository,
+                        // Through the voice session, so a protocol started from
+                        // this list behaves exactly like one started by saying
+                        // its name: same panel, same confirmations, same answer.
+                        runByName = container.voiceSession::submitText,
+                        shareText = onShareText,
+                        knownTools = { container.toolRegistry.specs().map { it.name }.toSet() },
+                        newId = { UUID.randomUUID().toString() },
+                        now = { System.currentTimeMillis() },
+                        sensitiveTools = {
+                            container.toolRegistry.specs()
+                                .filter { it.sensitivity != ToolSensitivity.ROUTINE }
+                                .map { it.name }
+                                .toSet()
+                        },
+                    )
+                }
+                val saved by protocolsViewModel.all.collectAsStateWithLifecycle()
+                val pending by protocolsViewModel.pendingImport.collectAsStateWithLifecycle()
+                ProtocolsScreen(
+                    protocols = saved,
+                    onRun = protocolsViewModel::runAll,
+                    onShare = protocolsViewModel::shareAll,
+                    onDelete = protocolsViewModel::delete,
+                    onImport = protocolsViewModel::read,
+                    pendingImport = pending,
+                    onAcceptImport = protocolsViewModel::acceptImport,
+                    onDismissImport = protocolsViewModel::dismissImport,
                 )
             }
 

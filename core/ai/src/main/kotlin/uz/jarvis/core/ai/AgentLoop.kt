@@ -4,7 +4,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import uz.jarvis.core.common.Clock
 import uz.jarvis.core.common.Logger
 import uz.jarvis.core.common.NoOpLogger
@@ -25,6 +28,8 @@ import uz.jarvis.domain.assistant.AssistantRequest
 import uz.jarvis.domain.assistant.LocalMessageId
 import uz.jarvis.domain.assistant.PendingConfirmation
 import uz.jarvis.domain.assistant.ToolOutcomeMessage
+import uz.jarvis.domain.automation.Protocol
+import uz.jarvis.domain.automation.ProtocolStep
 import uz.jarvis.domain.permission.DeviceCapability
 import uz.jarvis.domain.settings.AssistantSettings
 import uz.jarvis.domain.tool.ToolCall
@@ -63,6 +68,20 @@ class AgentLoop(
     private val contextBuilder: AgentContextBuilder,
     private val connectivity: Connectivity,
     private val settingsProvider: suspend () -> AssistantSettings,
+    /**
+     * The user's own commands, tried before anything is sent anywhere.
+     *
+     * A protocol that matches costs no call to a provider at all — see
+     * [ProtocolMatcher]. Empty by default, which is exactly the behaviour
+     * there was before protocols existed.
+     */
+    private val protocols: suspend () -> List<Protocol> = { emptyList() },
+    private val protocolMatcher: ProtocolMatcher = ProtocolMatcher(),
+    /**
+     * Where the steps of a finished turn are left, so the user can say "save
+     * that as «утро маме»" and the tool that does it has something to save.
+     */
+    private val rememberPlan: (List<ProtocolStep>) -> Unit = {},
     /** Answers "did that actually happen?" by looking at the screen (§12, §54). */
     private val screenVerifier: ScreenVerifier = ScreenVerifier(uiObserver),
     private val traceRecorder: AgentTraceRecorder = AgentTraceRecorder(),
@@ -224,6 +243,28 @@ class AgentLoop(
             return@flow
         }
 
+        /*
+         * The user's own command, run without asking anybody.
+         *
+         * This is the cheapest request there is: no model, no network, no
+         * tokens. It sits after "stop" and before the offline check on
+         * purpose — a protocol is exactly what should still work on a phone
+         * with no signal.
+         */
+        val protocol = protocolMatcher.match(request.text, protocols())
+        if (protocol != null) {
+            trace.record(AgentTrace.Stage.LOCAL, "protocol \"${protocol.protocol.name}\"", clock.nowEpochMillis())
+            emitAll(
+                runProtocol(
+                    match = protocol,
+                    trace = trace,
+                    executions = executions,
+                    deadline = deadline,
+                ),
+            )
+            return@flow
+        }
+
         if (!connectivity.isOnline()) {
             trace.record(AgentTrace.Stage.FAILURE, "offline", clock.nowEpochMillis())
             emit(
@@ -365,6 +406,11 @@ class AgentLoop(
 
             when (decision) {
                 is AgentDecision.Respond -> {
+                    // Whatever this turn did is now a plan somebody could save
+                    // under a name of their own. Steps that only looked at the
+                    // screen are left out: a protocol is what to do, not what
+                    // to check.
+                    rememberPlan(planFrom(executions))
                     trace.record(AgentTrace.Stage.RESPONSE, decision.text, clock.nowEpochMillis())
                     val message = AssistantMessage.Model(decision.text)
                     emit(AgentEvent.Speaking(message))
@@ -660,6 +706,7 @@ class AgentLoop(
                      */
                     val closing = decision.closingReply.trim()
                     if (everythingWorked && closing.isNotEmpty()) {
+                        rememberPlan(planFrom(executions))
                         trace.record(AgentTrace.Stage.RESPONSE, closing, clock.nowEpochMillis())
                         val message = AssistantMessage.Model(closing)
                         emit(AgentEvent.Speaking(message))
@@ -759,6 +806,128 @@ class AgentLoop(
     }
 
     /**
+     * Runs one of the user's own commands.
+     *
+     * Every step goes through the same executor, the same confirmation policy
+     * and the same verification as a step the model asked for — a protocol is
+     * a shortcut past the thinking, not past the safety. Sensitive steps still
+     * stop and ask; conditions still work, so a protocol written for a phone
+     * that sometimes opens on the wrong screen copes with it.
+     *
+     * A step that fails ends the protocol and says so. It does not fall
+     * through to the model: the user asked for this protocol by name, and an
+     * assistant that quietly does something else instead of what was asked is
+     * the opposite of what a saved command is for. What went wrong is named,
+     * and asking JARVIS to do it properly is one sentence away.
+     */
+    private fun runProtocol(
+        match: ProtocolMatcher.Match,
+        trace: AgentTrace,
+        executions: MutableList<ToolExecutionRecord>,
+        deadline: Long,
+    ): Flow<AgentEvent> = flow {
+        val seen = mutableListOf<String>()
+        val spoken = match.spokenText
+
+        match.protocol.steps.forEachIndexed { index, rawStep ->
+            if (clock.nowEpochMillis() >= deadline) {
+                emit(
+                    finish(
+                        AgentOutcome(
+                            reply = AssistantMessage.local(LocalMessageId.TIME_BUDGET_REACHED),
+                            stopReason = AgentStopReason.BUDGET_EXHAUSTED,
+                            executions = executions,
+                        ),
+                    ),
+                )
+                return@flow
+            }
+
+            val step = rawStep.filled(spoken)
+            val call = ToolCall(
+                id = "p${index + 1}",
+                name = step.tool,
+                arguments = JsonObject(step.arguments.mapValues { (_, value) -> JsonPrimitive(value) }),
+            )
+
+            val guard = StepGuard.from(call.arguments)
+            if (guard != null && !guard.allows(screenTextNow())) {
+                trace.record(
+                    stage = AgentTrace.Stage.PLAN,
+                    detail = "skipped ${call.name}: ${guard.explain()}",
+                    nowEpochMillis = clock.nowEpochMillis(),
+                )
+                return@forEachIndexed
+            }
+            val runnable = if (guard == null) call else call.copy(arguments = StepGuard.strip(call.arguments))
+
+            emit(AgentEvent.ToolStarted(runnable.name))
+            val record = runTool(runnable, confirmed = false, executions, seen)
+            trace.recordTool(record, clock.nowEpochMillis())
+            emit(AgentEvent.ToolFinished(record))
+
+            when (val result = record.result) {
+                is ToolResult.NeedsConfirmation -> {
+                    // A protocol may contain something irreversible, and a
+                    // saved command is not standing consent to send a message
+                    // (§29). It stops here exactly as the model's own call
+                    // would.
+                    emit(
+                        finish(
+                            AgentOutcome(
+                                reply = AssistantMessage.local(LocalMessageId.CONFIRM_ACTION, result.action),
+                                stopReason = AgentStopReason.NEEDS_CONFIRMATION,
+                                executions = executions,
+                                pendingConfirmation = PendingConfirmation(
+                                    action = result.action,
+                                    call = runnable,
+                                    createdAtEpochMillis = clock.nowEpochMillis(),
+                                ),
+                            ),
+                        ),
+                    )
+                    return@flow
+                }
+
+                is ToolResult.Failure -> {
+                    trace.record(
+                        stage = AgentTrace.Stage.FAILURE,
+                        detail = "protocol step ${index + 1} (${call.name}): ${result.message}",
+                        nowEpochMillis = clock.nowEpochMillis(),
+                    )
+                    emit(
+                        finish(
+                            AgentOutcome(
+                                reply = AssistantMessage.local(
+                                    LocalMessageId.PROTOCOL_STEP_FAILED,
+                                    match.protocol.name,
+                                    (index + 1).toString(),
+                                ),
+                                stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
+                                executions = executions,
+                            ),
+                        ),
+                    )
+                    return@flow
+                }
+
+                is ToolResult.Success -> {
+                    val spec = registry[call.name]?.spec
+                    if (spec?.verification == VerificationPolicy.OBSERVE_SCREEN) {
+                        screenVerifier.verify(result.data["package"])
+                    }
+                }
+            }
+        }
+
+        val message = match.protocol.reply
+            ?.let { AssistantMessage.Model(it) }
+            ?: AssistantMessage.local(LocalMessageId.PROTOCOL_DONE, match.protocol.name)
+        emit(AgentEvent.Speaking(message))
+        emit(finish(AgentOutcome(message, AgentStopReason.COMPLETED, executions)))
+    }
+
+    /**
      * The screen as text, for a condition to be checked against.
      *
      * A walk of the view tree, on the device, costing no call to anybody. An
@@ -772,6 +941,19 @@ class AgentLoop(
         if (snapshot.empty) return ""
         return snapshot.toPromptText()
     }
+
+    /**
+     * What this turn actually did, as protocol steps.
+     *
+     * Only what succeeded, and only what changes something: read_screen and
+     * the rest of the looking is how the model worked out the plan, not part
+     * of the plan. Arguments are the redacted ones the record kept, which is
+     * the same text the user would see in the protocol list.
+     */
+    private fun planFrom(executions: List<ToolExecutionRecord>): List<ProtocolStep> = executions
+        .filter { it.result is ToolResult.Success }
+        .filterNot { registry[it.toolName]?.spec?.readOnly == true }
+        .map { ProtocolStep(tool = it.toolName, arguments = it.redactedArguments) }
 
     private suspend fun runTool(
         call: ToolCall,

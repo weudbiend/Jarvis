@@ -4,6 +4,55 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — commands of your own, and the right to give them away
+
+**Why:** the cheapest request is the one nobody has to think about. Working out
+what "открой телеграм и напиши маме привет" means is worth paying for once; the
+tenth time it is the same seven taps in the same order, and paying to have them
+thought out again is paying for nothing.
+
+### Added
+
+- **Protocols: the user's own commands.** A name and the steps behind it. Saying
+  the name runs the steps — no model, no network, no tokens, and it works with
+  no signal. They are made by saying "запомни это как «утро маме»" after
+  something worked, and the model saves what the turn actually did.
+  `{текст}` in any step takes whatever the user says after the name, so "напиши
+  маме что опаздываю" types "что опаздываю".
+- **Sharing.** A protocol, or all of them at once, goes out as a short document
+  through whatever the phone already shares text with — a chat, an email, a
+  note. No account, no server, nobody's permission. What arrives is read,
+  written out step by step, and kept only when the person says so: ids are
+  minted here rather than taken from the document, anything irreversible is
+  called out above the steps, and a protocol naming a tool this phone does not
+  have is refused whole rather than imported half-working.
+- **One button for several.** Tick any number of commands and run them in order,
+  or send them all in one go. A morning that opens three apps is three protocols
+  and one tap.
+- **A screen for them**, under "Мои команды": what each one does, what it is
+  made of, where it came from.
+
+### Not a return to scripts
+
+A protocol is written for one phone, by its owner or by the model on their
+behalf — never by us, in advance, for every app. Running one goes through the
+same executor, the same confirmation for anything irreversible, the same
+verification and the same conditions as a step the model asked for: a shortcut
+past the thinking, not past the safety. When one breaks it says which step
+stopped it and stops, rather than quietly doing something else; asking JARVIS to
+do the job properly is one sentence away, and the model is still the thing that
+knows how.
+
+### Tested
+
+New tests: a saved command runs with the gateway untouched and the spoken
+remainder typed into its slot; a broken protocol names its failing step instead
+of falling through; a request that is not a saved command still reaches the
+model; the matcher takes the longest matching name, forgives a misheard ending
+and refuses a sentence that merely mentions a name; a shared document survives
+the round trip, arrives marked as somebody else's with an id of our own, and is
+refused when it names unknown steps.
+
 ## Unreleased — the plan includes the surprises
 
 **Why:** "он открыл Telegram, там был другой чат, и он не догадался нажать

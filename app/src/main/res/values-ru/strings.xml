@@ -13,4 +13,6 @@
     <string name="nav_menu">Меню</string>
     <string name="diagnostics_share_title">Отправить диагностику</string>
     <string name="diagnostics_share_subject">Диагностика JARVIS</string>
+    <string name="protocols_share_title">Отправить команды</string>
+    <string name="nav_protocols">Мои команды</string>
 </resources>

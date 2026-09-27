@@ -35,6 +35,8 @@ dependencies {
     implementation(project(":core:audio"))
     implementation(project(":core:permissions"))
     implementation(project(":core:security"))
+    // The protocols screen reads and writes the shared-protocol document.
+    implementation(project(":core:ai"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

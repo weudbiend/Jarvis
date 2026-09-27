@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -41,6 +43,42 @@ data class ConversationMessageEntity(
     val timestamp: Long,
     val toolName: String? = null,
 )
+
+/**
+ * A command the user made themselves.
+ *
+ * The steps are one JSON document rather than a table of their own: a
+ * protocol is only ever read and written whole, and a second table would buy
+ * joins nobody needs.
+ */
+@Entity(tableName = "protocol")
+data class ProtocolEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val steps: String,
+    val description: String?,
+    val reply: String?,
+    val createdAt: Long,
+    val origin: String,
+)
+
+@Dao
+interface ProtocolDao {
+    @Query("SELECT * FROM protocol ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<ProtocolEntity>>
+
+    @Query("SELECT * FROM protocol ORDER BY createdAt DESC")
+    suspend fun all(): List<ProtocolEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(protocol: ProtocolEntity)
+
+    @Query("DELETE FROM protocol WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM protocol WHERE id IN (:ids)")
+    suspend fun deleteAll(ids: Collection<String>)
+}
 
 @Dao
 interface MemoryDao {
@@ -82,16 +120,40 @@ interface ConversationDao {
 }
 
 @Database(
-    entities = [MemoryEntity::class, ConversationMessageEntity::class],
-    version = 1,
+    entities = [MemoryEntity::class, ConversationMessageEntity::class, ProtocolEntity::class],
+    version = 2,
     exportSchema = true,
 )
 abstract class JarvisDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun conversationDao(): ConversationDao
+    abstract fun protocolDao(): ProtocolDao
 
     companion object {
         const val NAME = "jarvis.db"
+
+        /**
+         * Adds the user's own commands.
+         *
+         * Written by hand rather than dropped and recreated: by the time this
+         * ships, a phone already holds memories and conversations somebody
+         * asked JARVIS to keep, and a protocol table is not worth any of them.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `protocol` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`steps` TEXT NOT NULL, " +
+                        "`description` TEXT, " +
+                        "`reply` TEXT, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`origin` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`id`))",
+                )
+            }
+        }
 
         /**
          * Opens the database. Deliberately no destructive fallback: a schema
@@ -99,6 +161,8 @@ abstract class JarvisDatabase : RoomDatabase() {
          * user asked JARVIS to remember (master instruction §76).
          */
         fun create(context: Context): JarvisDatabase =
-            Room.databaseBuilder(context, JarvisDatabase::class.java, NAME).build()
+            Room.databaseBuilder(context, JarvisDatabase::class.java, NAME)
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

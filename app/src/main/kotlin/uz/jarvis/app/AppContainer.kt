@@ -78,16 +78,21 @@ import uz.jarvis.data.repository.BackendAssistantGateway
 import uz.jarvis.data.repository.BackendScreenAnalyzer
 import uz.jarvis.data.repository.ConversationRepositoryImpl
 import uz.jarvis.data.repository.MemoryRepositoryImpl
+import uz.jarvis.data.repository.ProtocolRepositoryImpl
 import uz.jarvis.data.repository.NetworkConnectivity
 import uz.jarvis.data.repository.SettingsRepositoryImpl
 import uz.jarvis.data.repository.UsageRepositoryImpl
+import uz.jarvis.data.tools.ListProtocolsTool
+import uz.jarvis.data.tools.SaveProtocolTool
 import uz.jarvis.data.tools.WebSearchTool
 import uz.jarvis.domain.assistant.ConversationMessage
 import uz.jarvis.domain.assistant.MessageRole
+import uz.jarvis.domain.automation.ProtocolStep
 import uz.jarvis.domain.permission.DeviceCapability
 import uz.jarvis.domain.permission.PermissionStatus
 import uz.jarvis.domain.settings.AssistantSettings
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The composition root.
@@ -249,6 +254,10 @@ class AppContainer(private val context: Context) {
             GetCalendarTool(context),
             GetLocationTool(context),
             WebSearchTool(api) { settingsState.value.language.tag },
+            // The user's own commands: saving what just happened, and saying
+            // what has been saved.
+            SaveProtocolTool(protocolRepository, lastPlan = { recentPlan.get() }),
+            ListProtocolsTool(protocolRepository),
         ),
     )
 
@@ -259,6 +268,18 @@ class AppContainer(private val context: Context) {
         auditLog = toolAuditLog,
         logger = logger,
     )
+
+    /** The user's own commands, and where a finished plan waits to become one. */
+    val protocolRepository = ProtocolRepositoryImpl(database.protocolDao(), logger)
+
+    /**
+     * The steps of the last turn that changed something.
+     *
+     * "Запомни это как «утро маме»" needs something to save, and what there is
+     * to save is whatever the previous turn did. Held in memory only: a plan
+     * nobody named is not worth a row in the database.
+     */
+    private val recentPlan = AtomicReference<List<ProtocolStep>>(emptyList())
 
     // ------------------------------------------------------------------ agent
 
@@ -295,6 +316,10 @@ class AppContainer(private val context: Context) {
         ),
         connectivity = connectivity,
         settingsProvider = { settingsRepository.current() },
+        // Tried before anything is sent anywhere: a protocol that matches
+        // costs no call to a provider at all.
+        protocols = { protocolRepository.all() },
+        rememberPlan = { steps -> recentPlan.set(steps) },
         // Our own package, so "the app did not stay open" can be told apart
         // from "the user came back to JARVIS to say something else".
         screenVerifier = ScreenVerifier(accessibilityController, selfPackage = context.packageName),

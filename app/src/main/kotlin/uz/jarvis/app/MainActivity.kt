@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
                     onRequestPermission = ::requestPermission,
                     onOpenSettingsFor = ::openSystemSettings,
                     onShareDiagnostics = ::shareDiagnostics,
+                    onShareText = ::shareText,
                 )
             }
         }
@@ -69,6 +70,21 @@ class MainActivity : ComponentActivity() {
      * Hands the beta tester a diagnostics report to send us (README §40).
      * The report is plain text and is built without secrets.
      */
+    /**
+     * Hands text to whatever the phone shares text with.
+     *
+     * The same door the diagnostics report goes out of, because a protocol is
+     * sent the same way somebody sends anything else: into a chat, an email,
+     * a note. No account, no server, nobody's permission.
+     */
+    private fun shareText(text: String) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, text)
+        }
+        startActivity(android.content.Intent.createChooser(intent, getString(R.string.protocols_share_title)))
+    }
+
     private fun shareDiagnostics(report: String) {
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"

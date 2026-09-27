@@ -71,4 +71,19 @@
     <string name="diagnostics_ok">успешно</string>
     <string name="diagnostics_ok_unverified">успешно (не подтверждено)</string>
     <string name="diagnostics_awaiting_confirmation">ожидает подтверждения</string>
+    <string name="protocols_intro">Ваши собственные команды. Скажите название — JARVIS выполнит шаги без размышлений и бесплатно. Отметьте несколько, чтобы запустить подряд или отправить все сразу.</string>
+    <string name="protocols_empty">Пока пусто. Сделайте что-нибудь и скажите «запомни это как…», дав название.</string>
+    <string name="protocols_run">Запустить</string>
+    <string name="protocols_run_selected">Запустить %1$d</string>
+    <string name="protocols_share_selected">Поделиться</string>
+    <string name="protocols_delete_selected">Удалить</string>
+    <string name="protocols_select_all">Выбрать все</string>
+    <string name="protocols_import">Импорт</string>
+    <string name="protocols_import_hint">Вставьте то, что вам прислали.</string>
+    <string name="protocols_import_read">Прочитать</string>
+    <string name="protocols_import_title">%1$d команд от другого человека</string>
+    <string name="protocols_import_keep">Сохранить</string>
+    <string name="protocols_import_sensitive">Эти шаги умеют отправлять, звонить или удалять. Прочитайте их, прежде чем сохранять.</string>
+    <string name="protocols_imported">получено от другого человека</string>
+    <string name="protocols_cancel">Отмена</string>
 </resources>

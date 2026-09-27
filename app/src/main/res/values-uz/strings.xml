@@ -13,4 +13,6 @@
     <string name="nav_menu">Menyu</string>
     <string name="diagnostics_share_title">Diagnostikani yuborish</string>
     <string name="diagnostics_share_subject">JARVIS diagnostikasi</string>
+    <string name="protocols_share_title">Buyruqlarni yuborish</string>
+    <string name="nav_protocols">Mening buyruqlarim</string>
 </resources>

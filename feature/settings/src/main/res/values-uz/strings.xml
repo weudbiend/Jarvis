@@ -71,4 +71,19 @@
     <string name="diagnostics_ok">muvaffaqiyatli</string>
     <string name="diagnostics_ok_unverified">muvaffaqiyatli (tasdiqlanmagan)</string>
     <string name="diagnostics_awaiting_confirmation">tasdiq kutilmoqda</string>
+    <string name="protocols_intro">O\'zingizning buyruqlaringiz. Nomini ayting — JARVIS qadamlarni bajaradi, o\'ylamasdan va bepul. Bir nechtasini belgilab, ketma-ket ishga tushiring yoki hammasini birdan yuboring.</string>
+    <string name="protocols_empty">Hozircha bo\'sh. Biror ishni bajaring va «buni … deb eslab qol» deb nom bering.</string>
+    <string name="protocols_run">Ishga tushirish</string>
+    <string name="protocols_run_selected">%1$d tasini ishga tushirish</string>
+    <string name="protocols_share_selected">Ulashish</string>
+    <string name="protocols_delete_selected">O\'chirish</string>
+    <string name="protocols_select_all">Hammasini tanlash</string>
+    <string name="protocols_import">Import</string>
+    <string name="protocols_import_hint">Sizga yuborilgan matnni joylashtiring.</string>
+    <string name="protocols_import_read">O\'qish</string>
+    <string name="protocols_import_title">Boshqa odamdan %1$d ta buyruq</string>
+    <string name="protocols_import_keep">Saqlash</string>
+    <string name="protocols_import_sensitive">Bu qadamlar xabar yuborishi, qo\'ng\'iroq qilishi yoki o\'chirishi mumkin. Saqlashdan oldin o\'qing.</string>
+    <string name="protocols_imported">boshqa odamdan olingan</string>
+    <string name="protocols_cancel">Bekor qilish</string>
 </resources>
