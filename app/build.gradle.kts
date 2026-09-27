@@ -187,7 +187,21 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
-    implementation(libs.androidx.work.runtime.ktx)
+    /*
+     * WorkManager is deliberately absent.
+     *
+     * It was declared and never used by a single line of code — but a
+     * dependency is not inert: WorkManager ships a content provider, and
+     * Android runs every content provider in the app BEFORE Application
+     * .onCreate, on the main thread, at every cold start of the process. That
+     * provider opens a database and stands up its thread pools. The system
+     * starts this process to bind the accessibility service, gives it a
+     * limited time to answer, and marks the service as not working correctly
+     * when it does not — which is the message people kept seeing with the
+     * switch still on. This app already goes to some trouble to keep process
+     * start empty (see JarvisApplication); paying for somebody else's database
+     * on the way in undoes that, for a library nothing calls.
+     */
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(platform(libs.androidx.compose.bom))

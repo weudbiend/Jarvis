@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import uz.jarvis.core.common.CrashLog
 
 /**
  * The eyes and hands of JARVIS (README §6.1).
@@ -23,21 +24,36 @@ class JarvisAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         Connection.attach(this)
+        CrashLog.note("accessibility connected")
     }
 
+    /**
+     * Every event in every app on the phone arrives here, on the main thread.
+     *
+     * Which is why the whole of it is inside a catch. An exception thrown in
+     * this callback is an exception on the main thread with nobody above it:
+     * the process dies, the system sees the binder break, and the settings
+     * page reports the service as not working correctly with its switch still
+     * on. The user then has to find that page and toggle it. No bug in reading
+     * an event is worth that, so a failure here is written down and the next
+     * event is handled as though nothing happened.
+     */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val type = event?.eventType ?: return
+        try {
+            // Taps and typing are only of interest while a command is being
+            // recorded, and the recorder drops them the rest of the time.
+            ActionRecorder.onEvent(event)
 
-        // Taps and typing are only of interest while a command is being
-        // recorded, and the recorder drops them the rest of the time.
-        ActionRecorder.onEvent(event)
-
-        when (type) {
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
-            -> {
-                Connection.publishWindowChange(event.packageName?.toString())
+            when (type) {
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+                -> {
+                    Connection.publishWindowChange(event.packageName?.toString())
+                }
             }
+        } catch (error: Throwable) {
+            CrashLog.note("accessibility event $type failed: ${error.javaClass.simpleName}")
         }
     }
 
@@ -45,11 +61,17 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         Connection.detach()
+        // The system is taking the service away. Written down because the
+        // alternative explanation — that the process was killed outright —
+        // leaves no line here at all, and telling those apart is the whole
+        // question when somebody's phone says the service stopped working.
+        CrashLog.note("accessibility unbound")
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         Connection.detach()
+        CrashLog.note("accessibility destroyed")
         super.onDestroy()
     }
 

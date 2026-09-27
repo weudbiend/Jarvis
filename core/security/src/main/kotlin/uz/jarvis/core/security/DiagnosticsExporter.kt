@@ -1,5 +1,6 @@
 package uz.jarvis.core.security
 
+import uz.jarvis.core.common.CrashLog
 import uz.jarvis.core.common.RingBufferLogger
 import uz.jarvis.domain.permission.PermissionStatus
 import uz.jarvis.domain.tool.ToolExecutionRecord
@@ -61,6 +62,28 @@ class DiagnosticsExporter(
         appendLine("[wake word]")
         appendLine(wakeWordStatus())
         appendLine()
+
+        /*
+         * Above the tools, because it explains them.
+         *
+         * "The service is not working correctly" with the switch still on is
+         * either a crash in our process or the phone killing the app, and a
+         * report full of tool calls cannot tell those apart. These two
+         * sections can: a stack trace means it was us, and a run of connects
+         * with nothing between them means it was the phone.
+         */
+        CrashLog.lastCrash()?.let { crash ->
+            appendLine("[last crash]")
+            appendLine(crash.trim())
+            appendLine()
+        }
+
+        val life = CrashLog.life()
+        if (life.isNotEmpty()) {
+            appendLine("[service life]")
+            life.forEach(::appendLine)
+            appendLine()
+        }
 
         appendLine("[recent tools]")
         executions.forEach { record ->

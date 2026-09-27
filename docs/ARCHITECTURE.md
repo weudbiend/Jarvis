@@ -180,6 +180,22 @@ error (master instruction §42).
 observation, verification and response with redaction applied at capture, and
 the Diagnostics screen shows the last twenty runs (master instruction §57).
 
+**Process start stays empty, and that is enforced by more than good manners.**
+The system starts this process to bind the accessibility service and gives it a
+limited time to answer; a process that is busy opening databases loses the race
+and the phone reports the service as not working correctly with its switch still
+on. `JarvisApplication.onCreate` therefore builds nothing, and a dependency that
+ships a content provider is a dependency that runs before it — WorkManager was
+declared, used by no line of code, and starting its database at every cold
+start. It is gone.
+
+**Why the process died is written down before it dies.** `CrashLog` installs an
+uncaught-exception handler at the very start of `onCreate` and the accessibility
+service records when it connects and when it is taken away. A crash leaves a
+stack trace; the phone killing the app leaves a connect with nothing after it.
+Those two look identical on the settings page and want opposite fixes, and the
+diagnostics report now tells them apart instead of anybody guessing.
+
 **One request has a time budget.** 90 seconds, after which the loop stops and
 says so, alongside the step limit and the per-tool timeout (master instruction
 §28).

@@ -29,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import uz.jarvis.core.accessibility.ActionRecorder
+import uz.jarvis.core.common.CrashLog
 import uz.jarvis.domain.permission.PermissionStatus
 import uz.jarvis.domain.tool.ToolSensitivity
 import uz.jarvis.feature.assistant.AssistantScreen
@@ -333,7 +334,15 @@ fun JarvisApp(
                     executions = container.toolAuditLog.recent(),
                     traces = container.agentTraces.recent().map { it.render() },
                     buildLabel = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_IDENTIFIER})",
-                    statusLines = listOf(container.sessionStatus(), serverStatus),
+                    statusLines = listOf(
+                        container.sessionStatus(),
+                        serverStatus,
+                        // Whether this phone's copy of JARVIS died, and when
+                        // its eyes were last taken away. The one question a
+                        // screenshot of this screen could never answer.
+                        "crash: ${CrashLog.summary()}",
+                        "service: ${CrashLog.life().lastOrNull() ?: "nothing recorded"}",
+                    ),
                     onExport = {
                         onShareDiagnostics(
                             container.diagnosticsExporter.export(

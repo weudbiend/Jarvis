@@ -3,8 +3,12 @@ package uz.jarvis.app
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import uz.jarvis.core.common.CrashLog
 import uz.jarvis.core.voice.AssistantLauncher
 import uz.jarvis.core.voice.JarvisAssistantService
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Application entry point.
@@ -32,6 +36,19 @@ class JarvisApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+
+        /*
+         * Before anything else, and deliberately: this is the one thing that
+         * has to be in place if the process is about to die.
+         *
+         * It writes to a file in the app's own directory and installs an
+         * exception handler. No database, no keystore, no network — nothing
+         * that would delay the accessibility service connecting, which is the
+         * whole point of how little this method does.
+         */
+        val stamp = SimpleDateFormat("dd.MM HH:mm:ss", Locale.US)
+        CrashLog.install(filesDir) { stamp.format(Date()) }
+        CrashLog.note("app process started (${BuildConfig.VERSION_NAME}/${BuildConfig.BUILD_IDENTIFIER})")
 
         // Lambdas, not instances: handing the service a controller here would
         // build the entire graph at process start and undo the point of this.
