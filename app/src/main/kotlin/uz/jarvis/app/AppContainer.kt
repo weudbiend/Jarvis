@@ -192,7 +192,8 @@ class AppContainer(private val context: Context) {
 
     // --------------------------------------------------------- device plumbing
 
-    private val appResolver = AndroidAppResolver(context)
+    /** Also read by the protocol editor, whose app field is a list, not a box. */
+    val appResolver = AndroidAppResolver(context)
     private val deviceController = DeviceController(context, logger)
     private val contactsReader = ContactsReader(context)
 

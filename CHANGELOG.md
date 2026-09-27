@@ -4,6 +4,33 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — the editor in the user's own language, with answers instead of blanks
+
+**Why:** a screenshot of the action list, all of it in English, and the plain
+verdict: how is anybody supposed to know what to type? "Tap an element on
+screen" is written for a model. A person building a command needs "Нажать" and
+an example.
+
+### Changed
+
+- **Every action is named in the user's language** — Нажать, Напечатать текст,
+  Прокрутить до, Открыть приложение — with a sentence saying what it does. The
+  model keeps its own English contract, which is what it is good at reading;
+  the editor keeps its own words. An action with no translation still appears,
+  under its own name, so a new capability is usable before it is worded.
+- **A field that means "an app" is the list of apps on this phone**, searchable,
+  instead of a box to spell Telegram into.
+- **A field with a fixed set of answers is a row of buttons** — up, down, left,
+  right — taken from what the action itself declares, not from a table here.
+- **A free-text field comes with examples you can tap**: Поиск, Отправить,
+  Сохранить for a tap; {текст} for typing. Tapping one fills the field.
+- **Conditions are behind "Добавить условие"** instead of two empty boxes under
+  every step. Most steps do not need one, and the ones that do are still one tap
+  away.
+- **Actions that make no sense inside a command are gone from the list** —
+  saving a protocol, listing protocols, taking a screenshot. Those are things to
+  say to JARVIS, not steps in a sequence.
+
 ## Unreleased — build a command by tapping, not by typing code
 
 **Why:** a command you can only make by saying "remember that" can only be made

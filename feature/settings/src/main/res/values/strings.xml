@@ -107,4 +107,86 @@
     <string name="editor_unless_screen_has">Skip this step if the screen says…</string>
     <string name="editor_when_screen_has">Only do it if the screen says…</string>
     <string name="editor_condition_hint">Leave empty to always do it. A few words from the screen are enough.</string>
+    <string name="action_open_app">Open an app</string>
+    <string name="action_open_app_hint">Brings the app to the front, wherever you are now</string>
+    <string name="action_close_app">Close an app</string>
+    <string name="action_close_app_hint">Stops the app</string>
+    <string name="action_click">Tap</string>
+    <string name="action_click_hint">Taps a button or a row by what is written on it</string>
+    <string name="action_long_click">Press and hold</string>
+    <string name="action_long_click_hint">Holds a button or a row down</string>
+    <string name="action_type">Type text</string>
+    <string name="action_type_hint">Types into the field that is open, or the one you name</string>
+    <string name="action_enter">Submit</string>
+    <string name="action_enter_hint">The keyboard\'s Search or Send key, for a box with no button</string>
+    <string name="action_scroll">Scroll</string>
+    <string name="action_scroll_hint">Moves the screen up or down</string>
+    <string name="action_scroll_to">Scroll to</string>
+    <string name="action_scroll_to_hint">Scrolls a list until the thing you name is visible</string>
+    <string name="action_swipe">Swipe</string>
+    <string name="action_swipe_hint">A swipe between two points. Only when nothing can be tapped by name</string>
+    <string name="action_back">Back</string>
+    <string name="action_back_hint">The back button</string>
+    <string name="action_home">Home</string>
+    <string name="action_home_hint">The home screen</string>
+    <string name="action_recents">Recent apps</string>
+    <string name="action_recents_hint">The list of open apps</string>
+    <string name="action_open_url">Open a link</string>
+    <string name="action_open_url_hint">Opens an address in the browser</string>
+    <string name="action_share">Send through an app</string>
+    <string name="action_share_hint">Hands text or a link to another app, which asks where to send it</string>
+    <string name="action_call">Call</string>
+    <string name="action_call_hint">Calls a contact. Asks you first</string>
+    <string name="action_sms">Send an SMS</string>
+    <string name="action_sms_hint">Sends a message. Asks you first</string>
+    <string name="action_volume">Set the volume</string>
+    <string name="action_volume_hint">From 0 to 100</string>
+    <string name="action_flashlight">Torch</string>
+    <string name="action_flashlight_hint">Turns the torch on or off</string>
+    <string name="action_reminder">Reminder</string>
+    <string name="action_reminder_hint">Adds a reminder</string>
+    <string name="action_calendar">Calendar event</string>
+    <string name="action_calendar_hint">Adds an event</string>
+    <string name="action_web_search">Search the web</string>
+    <string name="action_web_search_hint">Looks something up and reads the answer back</string>
+    <string name="field_app">App</string>
+    <string name="field_text">Text</string>
+    <string name="field_target_field">Which field</string>
+    <string name="field_direction">Direction</string>
+    <string name="field_contact">Contact</string>
+    <string name="field_message">Message</string>
+    <string name="field_url">Address</string>
+    <string name="field_query">Query</string>
+    <string name="field_percent">Percent</string>
+    <string name="field_title">Title</string>
+    <string name="field_element_id">Element id</string>
+    <string name="editor_pick_app">Choose an app</string>
+    <string name="editor_search_apps">Search</string>
+    <string name="editor_add_condition">Add a condition</string>
+    <string name="editor_condition">Condition</string>
+    <string name="editor_optional">optional</string>
+    <string-array name="examples_click">
+        <item>Поиск</item>
+        <item>Search</item>
+        <item>Отправить</item>
+        <item>Send</item>
+        <item>Сохранить</item>
+    </string-array>
+    <string-array name="examples_type">
+        <item>привет</item>
+        <item>{текст}</item>
+    </string-array>
+    <string-array name="examples_field">
+        <item>Поиск</item>
+        <item>Сообщение</item>
+        <item>Search</item>
+    </string-array>
+    <string-array name="examples_scroll_to">
+        <item>Мама</item>
+        <item>Избранное</item>
+    </string-array>
+    <string-array name="examples_query">
+        <item>погода</item>
+        <item>курс доллара</item>
+    </string-array>
 </resources>

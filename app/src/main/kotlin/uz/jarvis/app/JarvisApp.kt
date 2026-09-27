@@ -221,6 +221,7 @@ fun JarvisApp(
                                 .map { it.name }
                                 .toSet()
                         },
+                        installedApps = { container.appResolver.installedApps() },
                     )
                 }
                 val saved by protocolsViewModel.all.collectAsStateWithLifecycle()
@@ -232,9 +233,11 @@ fun JarvisApp(
                 // list being rebuilt underneath it.
                 val beingEdited = editing
                 if (beingEdited != null) {
+                    val apps by protocolsViewModel.apps.collectAsStateWithLifecycle()
                     ProtocolEditorScreen(
                         editing = beingEdited.takeIf { it.id.isNotEmpty() },
-                        actions = container.toolRegistry.specs().filterNot { it.readOnly },
+                        actions = container.toolRegistry.specs(),
+                        apps = apps,
                         onSave = protocolsViewModel::saveEdited,
                         onCancel = protocolsViewModel::cancelEdit,
                     )

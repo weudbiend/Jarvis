@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import uz.jarvis.core.ai.ProtocolCodec
+import uz.jarvis.domain.app.InstalledApp
 import uz.jarvis.domain.automation.Protocol
 import uz.jarvis.domain.repository.ProtocolRepository
 
@@ -32,7 +33,24 @@ class ProtocolsViewModel(
     private val now: () -> Long,
     /** Tools that do something irreversible, for the import warning. */
     private val sensitiveTools: () -> Set<String>,
+    /** The apps on this phone, so a field that names one is a list to pick from. */
+    private val installedApps: suspend () -> List<InstalledApp> = { emptyList() },
 ) : ViewModel() {
+
+    private val _apps = MutableStateFlow<List<InstalledApp>>(emptyList())
+
+    /**
+     * The phone's own apps, loaded once the screen is open.
+     *
+     * Reading the launcher's list touches the package manager, which is slow
+     * enough to be worth keeping off the first frame and cheap enough to do
+     * without asking.
+     */
+    val apps: StateFlow<List<InstalledApp>> = _apps.asStateFlow()
+
+    init {
+        viewModelScope.launch { _apps.value = installedApps() }
+    }
 
     val all: StateFlow<List<Protocol>> = protocols.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
