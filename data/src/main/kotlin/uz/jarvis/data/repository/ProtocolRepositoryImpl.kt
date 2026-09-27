@@ -2,6 +2,7 @@ package uz.jarvis.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import uz.jarvis.core.common.Logger
 import uz.jarvis.core.common.NoOpLogger
@@ -27,6 +28,8 @@ class ProtocolRepositoryImpl(
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    private val stepsSerializer = ListSerializer(ProtocolStep.serializer())
+
     override fun observeAll(): Flow<List<Protocol>> =
         dao.observeAll().map { rows -> rows.mapNotNull(::toProtocol) }
 
@@ -37,7 +40,7 @@ class ProtocolRepositoryImpl(
             ProtocolEntity(
                 id = protocol.id,
                 name = protocol.name,
-                steps = json.encodeToString(protocol.steps),
+                steps = json.encodeToString(stepsSerializer, protocol.steps),
                 description = protocol.description,
                 reply = protocol.reply,
                 createdAt = protocol.createdAtEpochMillis,
@@ -61,7 +64,7 @@ class ProtocolRepositoryImpl(
      * something the user made is not acceptable either.
      */
     private fun toProtocol(entity: ProtocolEntity): Protocol? {
-        val steps = runCatching { json.decodeFromString<List<ProtocolStep>>(entity.steps) }
+        val steps = runCatching { json.decodeFromString(stepsSerializer, entity.steps) }
             .onFailure { logger.warn(TAG, "Protocol \"${entity.name}\" will not parse and was skipped", it) }
             .getOrNull() ?: return null
         return Protocol(

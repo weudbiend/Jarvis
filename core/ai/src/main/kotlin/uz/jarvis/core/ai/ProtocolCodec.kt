@@ -55,6 +55,7 @@ object ProtocolCodec {
 
     /** One or more protocols as a document to send. */
     fun encode(protocols: List<Protocol>): String = json.encodeToString(
+        Envelope.serializer(),
         Envelope(
             protocols = protocols.map { protocol ->
                 Shared(
@@ -105,7 +106,7 @@ object ProtocolCodec {
         nowEpochMillis: Long,
         newId: () -> String,
     ): Decoded {
-        val envelope = runCatching { json.decodeFromString<Envelope>(text.trim()) }.getOrNull()
+        val envelope = runCatching { json.decodeFromString(Envelope.serializer(), text.trim()) }.getOrNull()
             ?: return Decoded.Rejected(Reason.NOT_A_PROTOCOL)
         if (envelope.kind != KIND) return Decoded.Rejected(Reason.NOT_A_PROTOCOL)
         if (envelope.version > VERSION) return Decoded.Rejected(Reason.TOO_NEW)
