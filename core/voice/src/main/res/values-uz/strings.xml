@@ -51,7 +51,7 @@
     <string name="jarvis_listening_noisy">Tizim tanuvchisi orqali tinglayapman, shuning uchun signal bor. Ovozsiz tinglash uchun bir martalik yuklab olish kerak, u amalga oshmadi: %1$s</string>
     <string name="assistant_accessibility_blind">JARVIS «Maxsus imkoniyatlar»da yoqilgan, lekin Android unga ekran mazmunini bermayapti — hech narsani o\'qib ham, bosib ham bo\'lmaydi. «Sozlamalar → Maxsus imkoniyatlar»da JARVIS\'ni o\'chirib, qayta yoqing: ba\'zi telefonlarga bu har bir yangilanishdan keyin kerak bo\'ladi.</string>
     <string name="assistant_protocol_done">Tayyor — %1$s.</string>
-    <string name="assistant_protocol_step_failed">«%1$s» %2$s-qadamda to'xtadi: %3$s. Buni bajarishimni so'rang yoki buyruqni ochib, o'sha qadamni to'g'rilang.</string>
+    <string name="assistant_protocol_step_failed">«%1$s» %2$s-qadamda to\'xtadi: %3$s. Buni bajarishimni so\'rang yoki buyruqni ochib, o\'sha qadamni to\'g\'rilang.</string>
     <string name="assistant_protocol_saved">«%1$s» nomi bilan saqladim.</string>
     <string name="reason_target_not_found">bu qadamga kerak narsa ekranda yo\'q edi</string>
     <string name="reason_service">maxsus imkoniyatlar xizmati javob bermadi</string>
