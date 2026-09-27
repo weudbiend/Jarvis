@@ -216,6 +216,18 @@ class AppContainer(private val context: Context) {
 
     val toolAuditLog = InMemoryToolAuditLog()
 
+    /** The user's own commands, and where a finished plan waits to become one. */
+    val protocolRepository = ProtocolRepositoryImpl(database.protocolDao(), logger)
+
+    /**
+     * The steps of the last turn that changed something.
+     *
+     * "Запомни это как «утро маме»" needs something to save, and what there is
+     * to save is whatever the previous turn did. Held in memory only: a plan
+     * nobody named is not worth a row in the database.
+     */
+    private val recentPlan = AtomicReference<List<ProtocolStep>>(emptyList())
+
     val toolRegistry = ToolRegistry(
         listOf(
             // Screen (README §6.1)
@@ -268,18 +280,6 @@ class AppContainer(private val context: Context) {
         auditLog = toolAuditLog,
         logger = logger,
     )
-
-    /** The user's own commands, and where a finished plan waits to become one. */
-    val protocolRepository = ProtocolRepositoryImpl(database.protocolDao(), logger)
-
-    /**
-     * The steps of the last turn that changed something.
-     *
-     * "Запомни это как «утро маме»" needs something to save, and what there is
-     * to save is whatever the previous turn did. Held in memory only: a plan
-     * nobody named is not worth a row in the database.
-     */
-    private val recentPlan = AtomicReference<List<ProtocolStep>>(emptyList())
 
     // ------------------------------------------------------------------ agent
 

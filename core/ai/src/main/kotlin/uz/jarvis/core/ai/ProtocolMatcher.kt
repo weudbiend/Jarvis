@@ -32,11 +32,10 @@ class ProtocolMatcher(private val minimumSimilarity: Double = DEFAULT_MINIMUM) {
      * @param protocols the user's own, in any order.
      */
     fun match(utterance: String, protocols: List<Protocol>): Match? {
-        val said = Text.normalise(utterance)
-        if (said.isEmpty()) return null
+        if (Text.normalise(utterance).isEmpty()) return null
 
         return protocols.asSequence()
-            .mapNotNull { protocol -> against(said, protocol) }
+            .mapNotNull { protocol -> against(utterance, protocol) }
             // The longest name that fits wins: "напиши маме срочно" is a
             // different protocol from "напиши маме", and the user who made
             // both meant the more specific one.
@@ -44,11 +43,23 @@ class ProtocolMatcher(private val minimumSimilarity: Double = DEFAULT_MINIMUM) {
             ?.let { (protocol, spoken, _) -> Match(protocol, spoken) }
     }
 
-    private fun against(said: String, protocol: Protocol): Triple<Protocol, String, Int>? {
+    private fun against(utterance: String, protocol: Protocol): Triple<Protocol, String, Int>? {
         val name = Text.normalise(protocol.name)
         if (name.isEmpty()) return null
 
-        if (said == name) return Triple(protocol, "", name.length)
+        /*
+         * Compared in the flattened form, carried in the spoken one.
+         *
+         * Matching has to ignore case, punctuation and the alphabet the
+         * recogniser chose — but what the protocol then types is the user's
+         * own words, not the flattened ones. Taking the remainder off the
+         * normalised sentence sent "chto opazdivayu" to somebody's mother,
+         * which a test caught and a person would have had to live with.
+         */
+        val spokenWords = utterance.trim().split(WHITESPACE).filter { it.isNotBlank() }
+        val nameWordCount = name.split(' ').size
+        if (Text.normalise(utterance) == name) return Triple(protocol, "", name.length)
+        if (spokenWords.size < nameWordCount) return null
 
         /*
          * The name has to open the sentence.
@@ -58,29 +69,20 @@ class ProtocolMatcher(private val minimumSimilarity: Double = DEFAULT_MINIMUM) {
          * запустить протокол «отправь маме»" send a message instead of
          * setting a reminder, which is the kind of surprise that makes people
          * stop trusting the thing.
-         */
-        if (said.startsWith("$name ")) {
-            return Triple(protocol, said.removePrefix("$name ").trim(), name.length)
-        }
-
-        /*
-         * A little forgiveness for the recogniser, and no more.
          *
-         * The name arrives through speech recognition, which loses endings and
-         * hears "напиши маму" for "напиши маме". Comparing the first words of
-         * what was said against the name catches that without letting a
-         * different sentence through: the comparison is over the whole name,
-         * so a short name cannot match a long instruction by accident.
+         * The comparison allows for a recogniser that loses endings — "напиши
+         * маму" for "напиши маме" — and no more: it is made against the whole
+         * name, so a short name cannot match a long instruction by accident.
          */
-        val words = said.split(' ')
-        val nameWords = name.split(' ').size
-        if (words.size < nameWords) return null
-        val opening = words.take(nameWords).joinToString(" ")
-        if (Text.similarity(opening, name) < minimumSimilarity) return null
-        return Triple(protocol, words.drop(nameWords).joinToString(" "), name.length)
+        val opening = Text.normalise(spokenWords.take(nameWordCount).joinToString(" "))
+        if (opening != name && Text.similarity(opening, name) < minimumSimilarity) return null
+
+        return Triple(protocol, spokenWords.drop(nameWordCount).joinToString(" ").trim(), name.length)
     }
 
     companion object {
+        private val WHITESPACE = Regex("\\s+")
+
         /**
          * How close the opening of the sentence has to be to the name.
          *
