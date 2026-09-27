@@ -173,7 +173,7 @@ data class EditableStep(
 ) {
 
     fun toStep(): ProtocolStep {
-        val arguments = buildMap {
+        val arguments = buildMap<String, String> {
             values.forEach { (key, value) -> if (value.isNotBlank()) put(key, value) }
             if (whenScreenHas.isNotBlank()) put(WHEN_SCREEN_HAS, whenScreenHas.trim())
             if (unlessScreenHas.isNotBlank()) put(UNLESS_SCREEN_HAS, unlessScreenHas.trim())
