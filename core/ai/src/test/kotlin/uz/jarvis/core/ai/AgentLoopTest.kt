@@ -1103,10 +1103,47 @@ class AgentLoopTest {
     }
 
     @Test
-    fun `a protocol that breaks says so instead of quietly doing something else`() = runTest {
+    fun `a protocol that breaks on the screen is finished by thinking`() = runTest {
         val click = FakeTool(
             clickSpec,
             ToolResult.Failure(ToolErrorCode.TARGET_NOT_FOUND, "no element says Мама", recoverable = true),
+        )
+        val saved = Protocol(
+            id = "1",
+            name = "открой маму",
+            steps = listOf(ProtocolStep("click_element", mapOf("text" to "Мама"))),
+        )
+
+        val (loop, gateway) = loop(
+            tools = listOf(click),
+            decisions = mutableListOf(AgentDecision.Respond("Открыл чат с мамой.")),
+            ui = VisibleUi("org.telegram.messenger", "Telegram"),
+            protocols = listOf(saved),
+        )
+
+        val outcome = outcomeOf(loop.handle(request("открой маму")).toList())
+
+        // The words were enough to do the job; a guess about the screen being
+        // wrong is not a reason to hand the user back their own sentence.
+        assertEquals(AgentStopReason.COMPLETED, outcome.stopReason)
+        assertEquals(1, gateway.requests.size)
+        val handover = gateway.requests.single()
+        assertEquals("открой маму", handover.userMessage)
+        // The model starts from what went wrong, not from nothing.
+        assertEquals("click_element", handover.toolResults.single().toolName)
+        assertEquals("TARGET_NOT_FOUND", handover.toolResults.single().data["error"])
+    }
+
+    @Test
+    fun `a protocol stopped by a permission says which one, without paying for a thought`() = runTest {
+        val click = FakeTool(
+            clickSpec,
+            ToolResult.Failure(
+                code = ToolErrorCode.MISSING_PERMISSION,
+                message = "accessibility is off",
+                recoverable = false,
+                missingCapability = "ACCESSIBILITY",
+            ),
         )
         val saved = Protocol(
             id = "1",
@@ -1123,11 +1160,12 @@ class AgentLoopTest {
 
         val outcome = outcomeOf(loop.handle(request("открой маму")).toList())
 
-        // Named, not silently handed to the model: the user asked for this
-        // protocol, and an assistant that does something else instead is the
-        // opposite of what a saved command is for.
         assertEquals(AgentStopReason.UNRECOVERABLE_FAILURE, outcome.stopReason)
-        assertEquals(LocalMessageId.PROTOCOL_STEP_FAILED, (outcome.reply as AssistantMessage.Local).id)
+        val reply = outcome.reply as AssistantMessage.Local
+        assertEquals(LocalMessageId.PROTOCOL_STEP_FAILED, reply.id)
+        // Which permission, so the sentence can say what to switch back on.
+        assertEquals("MISSING_PERMISSION:ACCESSIBILITY", reply.arguments.last())
+        // No amount of thinking grants a permission, so no request is made.
         assertTrue(gateway.requests.isEmpty())
     }
 

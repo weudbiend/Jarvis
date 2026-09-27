@@ -59,11 +59,12 @@
     <string name="jarvis_listening_noisy">Listening through the system recogniser, which chimes. Silent listening needs a one-off download and could not get it: %1$s</string>
     <string name="assistant_accessibility_blind">JARVIS is switched on under Accessibility, but Android is giving it no screen content at all, so nothing can be read or tapped. Turn JARVIS off and on again in Settings → Accessibility — some phones need this after every app update.</string>
     <string name="assistant_protocol_done">Done — %1$s.</string>
-    <string name="assistant_protocol_step_failed">%1$s stopped at step %2$s: %3$s. Ask me to do it and I will work it out — or open the command and fix that step.</string>
+    <string name="assistant_protocol_step_failed">%1$s stopped at step %2$s: %3$s. Put that right and say it again.</string>
     <string name="assistant_protocol_saved">Saved as %1$s.</string>
     <string name="reason_target_not_found">what that step needed was not on the screen</string>
     <string name="reason_service">the accessibility service was not answering</string>
     <string name="reason_permission">a permission is missing</string>
+    <string name="reason_permission_accessibility">JARVIS is switched off under Accessibility — turn it back on in Settings → Accessibility → JARVIS</string>
     <string name="reason_app_missing">that app is not installed</string>
     <string name="reason_arguments">that step is missing something it needs</string>
     <string name="reason_network">there was no connection</string>

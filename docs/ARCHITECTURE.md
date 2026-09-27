@@ -111,6 +111,17 @@ its own arguments, so a capability added tomorrow is editable the same day
 without anybody writing a form for it. Running one costs nothing: no model, no
 network, no tokens.
 
+A protocol is a guess about the screen, written before the screen was there to
+look at, and the guess is often wrong by one step: the command that tried to type
+into Telegram's search field was written by somebody who did not know the field
+does not exist until the magnifier is tapped. So a step that fails on the screen
+— nothing to tap, the wrong screen in front, an argument that meant nothing here
+— does not end the command. What the protocol managed, the failure that stopped
+it and the screen as it is now go to the model, which finishes the job from
+there: one request, on a command that would otherwise have failed. A step that
+fails on the *phone* — no permission, the service stopped, the app not installed
+— stops and says which, because no amount of thinking installs an app.
+
 Sharing is a copy. `ProtocolCodec` writes a short JSON document, the phone's own
 share sheet sends it anywhere, and the author keeps theirs — nothing is moved,
 nothing is revoked. What arrives is read, written out step by step, and saved

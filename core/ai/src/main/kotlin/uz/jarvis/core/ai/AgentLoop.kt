@@ -251,6 +251,14 @@ class AgentLoop(
          * purpose — a protocol is exactly what should still work on a phone
          * with no signal.
          */
+        /**
+         * What a protocol got done before it broke, when thinking could finish it.
+         *
+         * Null means there was no protocol, or it ran to the end, or it stopped
+         * for something no amount of thinking fixes.
+         */
+        var protocolHandover: List<ToolOutcomeMessage>? = null
+
         val protocol = protocolMatcher.match(request.text, protocols())
         if (protocol != null) {
             trace.record(AgentTrace.Stage.LOCAL, "protocol \"${protocol.protocol.name}\"", clock.nowEpochMillis())
@@ -260,9 +268,32 @@ class AgentLoop(
                     trace = trace,
                     executions = executions,
                     deadline = deadline,
+                    onStuck = { done -> protocolHandover = done },
                 ),
             )
-            return@flow
+            if (protocolHandover == null) return@flow
+            /*
+             * The saved command could not finish, so the thinking takes over.
+             *
+             * A protocol is a guess about what will be on the screen, written
+             * before the screen was there to look at — and a guess that is
+             * wrong by one step ("type into Search" on a Telegram that has no
+             * search field until the magnifier is tapped) used to end the whole
+             * command with an apology. The user then said the same thing again
+             * in their own words and JARVIS did it properly, which is a round
+             * trip they should never have had to make: if the words were enough
+             * the second time, they were enough the first.
+             *
+             * So the model is handed everything the protocol actually managed,
+             * the failure that stopped it, and the screen as it is now, and asked
+             * to get on with the original request. This costs one model call and
+             * only ever happens on a command that would otherwise have failed.
+             */
+            trace.record(
+                stage = AgentTrace.Stage.PLAN,
+                detail = "protocol \"${protocol.protocol.name}\" could not finish — thinking it through",
+                nowEpochMillis = clock.nowEpochMillis(),
+            )
         }
 
         if (!connectivity.isOnline()) {
@@ -280,7 +311,9 @@ class AgentLoop(
         }
 
         // 2. Reasoning loop.
-        var toolResults = listOfNotNull(confirmedOutcome)
+        // A protocol that got halfway is halfway: what it did is the model's
+        // starting position, not something for it to work out again.
+        var toolResults = protocolHandover ?: listOfNotNull(confirmedOutcome)
         // After a confirmation the model is reacting to the tool result, not to
         // the word "yes".
         var userMessage: String? = if (confirmedOutcome == null) request.text else null
@@ -311,7 +344,9 @@ class AgentLoop(
          * one problem is a turn where the screen was not what was expected, and
          * the cheap model is not the one to work out why.
          */
-        var recovering = false
+        // A command that arrived here through a broken protocol step is already
+        // a turn where the screen was not what somebody expected.
+        var recovering = protocolHandover != null
 
         /** The screen verification last looked at, so the step need not look again. */
         var lastVerifiedScreen: UiSnapshot? = null
@@ -814,20 +849,26 @@ class AgentLoop(
      * stop and ask; conditions still work, so a protocol written for a phone
      * that sometimes opens on the wrong screen copes with it.
      *
-     * A step that fails ends the protocol and says so. It does not fall
-     * through to the model: the user asked for this protocol by name, and an
-     * assistant that quietly does something else instead of what was asked is
-     * the opposite of what a saved command is for. What went wrong is named,
-     * and asking JARVIS to do it properly is one sentence away.
+     * A step that fails on the screen — nothing to tap, the wrong screen in
+     * front, an argument that made no sense here — hands what it managed to the
+     * model through [onStuck], which finishes the job by thinking. A step that
+     * fails on the phone instead — no permission, the service stopped, no
+     * network, the app not installed — ends the protocol and says which, because
+     * no amount of thinking installs an app.
      */
     private fun runProtocol(
         match: ProtocolMatcher.Match,
         trace: AgentTrace,
         executions: MutableList<ToolExecutionRecord>,
         deadline: Long,
+        /** Called with what the protocol did, when the model should finish it. */
+        onStuck: (List<ToolOutcomeMessage>) -> Unit,
     ): Flow<AgentEvent> = flow {
         val seen = mutableListOf<String>()
         val spoken = match.spokenText
+
+        /** What each step did, in the form the model reads. */
+        val outcomes = mutableListOf<ToolOutcomeMessage>()
 
         match.protocol.steps.forEachIndexed { index, rawStep ->
             if (clock.nowEpochMillis() >= deadline) {
@@ -895,6 +936,17 @@ class AgentLoop(
                         detail = "protocol step ${index + 1} (${call.name}): ${result.message}",
                         nowEpochMillis = clock.nowEpochMillis(),
                     )
+                    outcomes += ToolOutcomeMessage(
+                        callId = call.id,
+                        toolName = call.name,
+                        ok = false,
+                        summary = result.message,
+                        data = mapOf("error" to result.code.name),
+                    )
+                    if (result.code !in UNTHINKABLE) {
+                        onStuck(outcomes.toList())
+                        return@flow
+                    }
                     emit(
                         finish(
                             AgentOutcome(
@@ -908,7 +960,18 @@ class AgentLoop(
                                     // on; "could not find what to tap" tells
                                     // them the screen was not the one that
                                     // step was written for.
-                                    result.code.name,
+                                    //
+                                    // A missing permission carries which one:
+                                    // "a permission is missing" is the least
+                                    // useful true sentence there is, and the
+                                    // permission in question is nearly always
+                                    // Accessibility having been stopped by the
+                                    // system again — which is a thing the user
+                                    // can fix in twenty seconds if somebody
+                                    // tells them that is what happened.
+                                    result.missingCapability
+                                        ?.let { "${result.code.name}:$it" }
+                                        ?: result.code.name,
                                 ),
                                 stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                                 executions = executions,
@@ -923,6 +986,13 @@ class AgentLoop(
                     if (spec?.verification == VerificationPolicy.OBSERVE_SCREEN) {
                         screenVerifier.verify(result.data["package"])
                     }
+                    outcomes += ToolOutcomeMessage(
+                        callId = call.id,
+                        toolName = call.name,
+                        ok = true,
+                        summary = result.summary,
+                        data = result.data,
+                    )
                 }
             }
         }
@@ -1069,6 +1139,27 @@ class AgentLoop(
 
     companion object {
         private const val TAG = "AgentLoop"
+
+        /**
+         * Failures a protocol cannot think its way past.
+         *
+         * Everything else — nothing on the screen to tap, two things with that
+         * name, an argument that meant nothing here, a step that timed out — is
+         * a wrong guess about the screen, and a wrong guess about the screen is
+         * exactly what the model is for. These are the phone saying no: a
+         * permission that is not granted, a service that is not running, an app
+         * that is not installed, a network that is not there. Handing one of
+         * these to the model buys a request and the same answer.
+         */
+        private val UNTHINKABLE = setOf(
+            ToolErrorCode.MISSING_PERMISSION,
+            ToolErrorCode.SERVICE_UNAVAILABLE,
+            ToolErrorCode.SERVICE_BLIND,
+            ToolErrorCode.APP_NOT_INSTALLED,
+            ToolErrorCode.NETWORK_UNAVAILABLE,
+            ToolErrorCode.NOT_SUPPORTED_ON_DEVICE,
+            ToolErrorCode.CONFIRMATION_DECLINED,
+        )
 
         /** Answered by the screen attached to every request. */
         private const val READ_SCREEN = "read_screen"

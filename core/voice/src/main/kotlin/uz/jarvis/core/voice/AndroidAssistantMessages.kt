@@ -70,18 +70,31 @@ class AndroidAssistantMessages(private val context: Context) : AssistantMessageR
      * error code behind it is a small closed set, and every one of them has a
      * sentence that says what to change.
      */
-    private fun reasonFor(code: String): String = context.getString(
-        when (code) {
-            "TARGET_NOT_FOUND" -> R.string.reason_target_not_found
-            "SERVICE_UNAVAILABLE", "SERVICE_BLIND" -> R.string.reason_service
-            "MISSING_PERMISSION" -> R.string.reason_permission
-            "APP_NOT_INSTALLED" -> R.string.reason_app_missing
-            "INVALID_ARGUMENTS" -> R.string.reason_arguments
-            "NETWORK_UNAVAILABLE" -> R.string.reason_network
-            "TIMEOUT" -> R.string.reason_timeout
-            else -> R.string.reason_unknown
-        },
-    )
+    private fun reasonFor(reason: String): String {
+        // The agent sends either a bare code or "CODE:CAPABILITY", so a
+        // missing permission can say which one.
+        val code = reason.substringBefore(':')
+        val capability = reason.substringAfter(':', missingDelimiterValue = "")
+        return context.getString(
+            when (code) {
+                "TARGET_NOT_FOUND" -> R.string.reason_target_not_found
+                "SERVICE_UNAVAILABLE", "SERVICE_BLIND" -> R.string.reason_service
+                // Accessibility is the one permission Android keeps switching
+                // off by itself, so it gets the sentence that says what to do
+                // rather than the one that says something is wrong.
+                "MISSING_PERMISSION" -> if (capability == "ACCESSIBILITY") {
+                    R.string.reason_permission_accessibility
+                } else {
+                    R.string.reason_permission
+                }
+                "APP_NOT_INSTALLED" -> R.string.reason_app_missing
+                "INVALID_ARGUMENTS" -> R.string.reason_arguments
+                "NETWORK_UNAVAILABLE" -> R.string.reason_network
+                "TIMEOUT" -> R.string.reason_timeout
+                else -> R.string.reason_unknown
+            },
+        )
+    }
 
     private fun string(resource: Int, arguments: Array<String>): String =
         context.getString(resource, *arguments)
