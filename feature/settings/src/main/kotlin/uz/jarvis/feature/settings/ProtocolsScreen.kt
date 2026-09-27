@@ -56,6 +56,8 @@ fun ProtocolsScreen(
     pendingImport: PendingImport?,
     onAcceptImport: () -> Unit,
     onDismissImport: () -> Unit,
+    /** Opens the step editor: null for a new command, a protocol to change one. */
+    onEdit: (Protocol?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selected by remember { mutableStateOf(emptySet<String>()) }
@@ -113,6 +115,9 @@ fun ProtocolsScreen(
             TextButton(onClick = { showPaste = true }) {
                 Text(stringResource(R.string.protocols_import))
             }
+            TextButton(onClick = { onEdit(null) }) {
+                Text(stringResource(R.string.protocols_create))
+            }
         }
 
         if (protocols.isEmpty()) {
@@ -137,6 +142,7 @@ fun ProtocolsScreen(
                         selected = if (checked) selected + protocol.id else selected - protocol.id
                     },
                     onRun = { onRun(listOf(protocol)) },
+                    onEdit = { onEdit(protocol) },
                 )
             }
         }
@@ -172,6 +178,7 @@ private fun ProtocolCard(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     onRun: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -183,7 +190,7 @@ private fun ProtocolCard(
         ) {
             Checkbox(checked = checked, onCheckedChange = onCheckedChange)
             Column(
-                modifier = Modifier.weight(1f).clickable(onClick = onRun),
+                modifier = Modifier.weight(1f).clickable(onClick = onEdit),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(protocol.name, style = MaterialTheme.typography.titleMedium)
@@ -204,7 +211,8 @@ private fun ProtocolCard(
                 )
                 if (protocol.origin == ProtocolOrigin.IMPORTED) {
                     Text(
-                        text = stringResource(R.string.protocols_imported),
+                        text = protocol.author?.let { stringResource(R.string.protocols_imported_from, it) }
+                            ?: stringResource(R.string.protocols_imported),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary,
                     )

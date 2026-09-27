@@ -86,4 +86,19 @@
     <string name="protocols_import_sensitive">Эти шаги умеют отправлять, звонить или удалять. Прочитайте их, прежде чем сохранять.</string>
     <string name="protocols_imported">получено от другого человека</string>
     <string name="protocols_cancel">Отмена</string>
+    <string name="protocols_create">Создать</string>
+    <string name="protocols_imported_from">от %1$s</string>
+    <string name="editor_name">Что вы скажете</string>
+    <string name="editor_name_hint">Слова, которые её запускают: «утро», «напиши маме»</string>
+    <string name="editor_description">Что она делает</string>
+    <string name="editor_reply">Что JARVIS скажет в конце</string>
+    <string name="editor_reply_hint">Оставьте пустым — скажет обычное «Готово»</string>
+    <string name="editor_add_step">Добавить шаг</string>
+    <string name="editor_pick_action">Что должно произойти?</string>
+    <string name="editor_move_up">Вверх</string>
+    <string name="editor_remove">Убрать</string>
+    <string name="editor_save">Сохранить</string>
+    <string name="editor_unless_screen_has">Пропустить шаг, если на экране есть…</string>
+    <string name="editor_when_screen_has">Делать только если на экране есть…</string>
+    <string name="editor_condition_hint">Пусто — делать всегда. Достаточно пары слов с экрана.</string>
 </resources>

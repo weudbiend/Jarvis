@@ -43,6 +43,7 @@ class ProtocolRepositoryImpl(
                 steps = json.encodeToString(stepsSerializer, protocol.steps),
                 description = protocol.description,
                 reply = protocol.reply,
+                author = protocol.author,
                 createdAt = protocol.createdAtEpochMillis,
                 origin = protocol.origin.name,
             ),
@@ -73,6 +74,7 @@ class ProtocolRepositoryImpl(
             steps = steps,
             description = entity.description,
             reply = entity.reply,
+            author = entity.author,
             createdAtEpochMillis = entity.createdAt,
             origin = runCatching { ProtocolOrigin.valueOf(entity.origin) }.getOrDefault(ProtocolOrigin.MINE),
         )

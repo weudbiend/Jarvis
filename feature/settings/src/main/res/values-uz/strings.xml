@@ -86,4 +86,19 @@
     <string name="protocols_import_sensitive">Bu qadamlar xabar yuborishi, qo\'ng\'iroq qilishi yoki o\'chirishi mumkin. Saqlashdan oldin o\'qing.</string>
     <string name="protocols_imported">boshqa odamdan olingan</string>
     <string name="protocols_cancel">Bekor qilish</string>
+    <string name="protocols_create">Yaratish</string>
+    <string name="protocols_imported_from">%1$s dan</string>
+    <string name="editor_name">Nima deysiz</string>
+    <string name="editor_name_hint">Uni ishga tushiradigan so\'zlar: «ertalab», «onamga yoz»</string>
+    <string name="editor_description">U nima qiladi</string>
+    <string name="editor_reply">JARVIS oxirida nima deydi</string>
+    <string name="editor_reply_hint">Bo\'sh qoldiring — odatdagi «Tayyor» deydi</string>
+    <string name="editor_add_step">Qadam qo\'shish</string>
+    <string name="editor_pick_action">Nima bo\'lishi kerak?</string>
+    <string name="editor_move_up">Yuqoriga</string>
+    <string name="editor_remove">Olib tashlash</string>
+    <string name="editor_save">Saqlash</string>
+    <string name="editor_unless_screen_has">Ekranda shu bo\'lsa, qadamni o\'tkazib yuborish…</string>
+    <string name="editor_when_screen_has">Faqat ekranda shu bo\'lsa bajarish…</string>
+    <string name="editor_condition_hint">Bo\'sh — doim bajariladi. Ekrandan bir-ikki so\'z yetarli.</string>
 </resources>

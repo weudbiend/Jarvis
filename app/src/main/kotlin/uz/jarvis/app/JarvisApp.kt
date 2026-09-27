@@ -40,6 +40,7 @@ import uz.jarvis.feature.settings.AccountScreen
 import uz.jarvis.feature.settings.CapabilitiesScreen
 import uz.jarvis.feature.settings.DiagnosticsScreen
 import uz.jarvis.feature.settings.PrivacyScreen
+import uz.jarvis.feature.settings.ProtocolEditorScreen
 import uz.jarvis.feature.settings.ProtocolsScreen
 import uz.jarvis.feature.settings.ProtocolsViewModel
 import uz.jarvis.feature.settings.SettingsViewModel
@@ -224,16 +225,38 @@ fun JarvisApp(
                 }
                 val saved by protocolsViewModel.all.collectAsStateWithLifecycle()
                 val pending by protocolsViewModel.pendingImport.collectAsStateWithLifecycle()
-                ProtocolsScreen(
-                    protocols = saved,
-                    onRun = protocolsViewModel::runAll,
-                    onShare = protocolsViewModel::shareAll,
-                    onDelete = protocolsViewModel::delete,
-                    onImport = protocolsViewModel::read,
-                    pendingImport = pending,
-                    onAcceptImport = protocolsViewModel::acceptImport,
-                    onDismissImport = protocolsViewModel::dismissImport,
-                )
+                val editing by protocolsViewModel.editing.collectAsStateWithLifecycle()
+
+                // The editor takes over the same screen rather than living
+                // behind its own route: a half-written command survives the
+                // list being rebuilt underneath it.
+                val beingEdited = editing
+                if (beingEdited != null) {
+                    ProtocolEditorScreen(
+                        editing = beingEdited.takeIf { it.id.isNotEmpty() },
+                        actions = container.toolRegistry.specs().filterNot { it.readOnly },
+                        onSave = protocolsViewModel::saveEdited,
+                        onCancel = protocolsViewModel::cancelEdit,
+                    )
+                } else {
+                    ProtocolsScreen(
+                        protocols = saved,
+                        onRun = protocolsViewModel::runAll,
+                        onShare = protocolsViewModel::shareAll,
+                        onDelete = protocolsViewModel::delete,
+                        onImport = protocolsViewModel::read,
+                        pendingImport = pending,
+                        onAcceptImport = protocolsViewModel::acceptImport,
+                        onDismissImport = protocolsViewModel::dismissImport,
+                        onEdit = { protocol ->
+                            if (protocol == null) {
+                                protocolsViewModel.startNew()
+                            } else {
+                                protocolsViewModel.edit(protocol)
+                            }
+                        },
+                    )
+                }
             }
 
             composable(JarvisDestination.CAPABILITIES.route) {

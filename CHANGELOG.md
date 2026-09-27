@@ -4,6 +4,45 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — build a command by tapping, not by typing code
+
+**Why:** a command you can only make by saying "remember that" can only be made
+out of something JARVIS already did. People want to build one from nothing —
+open this, turn that on, play something, stop it — and they should not have to
+write a line of anything to do it.
+
+### Added
+
+- **A step editor.** Name it, add steps, fill in the fields, save. Each step is
+  picked from a list of everything this phone can do, with a sentence saying
+  what it is, and anything that sends or spends is coloured so it is seen before
+  it is added rather than after. Steps move up and down and delete.
+  The fields are not hand-written forms: every action already declares its own
+  arguments and what each one is for — the same contract the model is given — so
+  the editor draws them, and a capability added tomorrow is editable the same
+  day for free.
+- **Conditions in the editor.** Every step carries the same "skip this unless
+  the screen says…" the model can write, in two plain fields. That is what makes
+  a command survive an app that opens where it likes.
+- **The author travels with a shared command.** A name, when the person chooses
+  to give one, shown on the card of anybody who receives it.
+- **Tapping a command opens it**, rather than running it. Running stays an
+  explicit button, because some of these send things.
+
+### Sharing has always been a copy
+
+Worth saying plainly, since it was asked: sending a protocol copies it. The
+author keeps theirs, unchanged, and can send it again to anybody else.
+
+### Not done: selling
+
+A marketplace is a different system — a catalogue on the server, a payment rail,
+author identity, moderation, and the operator's own account paying nothing. It
+is written up in `docs/ARCHITECTURE.md` under "Protocols, and what selling them
+would take". The parts that would otherwise need redoing later are in place: the
+author travels with the document, ids are minted on receipt, and every imported
+step is reviewed before it can run.
+
 ## Unreleased — commands of your own, and the right to give them away
 
 **Why:** the cheapest request is the one nobody has to think about. Working out

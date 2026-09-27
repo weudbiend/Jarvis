@@ -41,6 +41,41 @@ class ProtocolsViewModel(
     val pendingImport: StateFlow<PendingImport?> = _pendingImport.asStateFlow()
 
     /**
+     * The command open in the editor, if any.
+     *
+     * Null means the list; a protocol with a blank id means a new one. Kept
+     * here rather than behind a route of its own so that a half-written
+     * command survives the screen being rebuilt underneath it.
+     */
+    private val _editing = MutableStateFlow<Protocol?>(null)
+    val editing: StateFlow<Protocol?> = _editing.asStateFlow()
+
+    fun startNew() {
+        _editing.value = Protocol(id = "", name = "", steps = emptyList())
+    }
+
+    fun edit(protocol: Protocol) {
+        _editing.value = protocol
+    }
+
+    fun cancelEdit() {
+        _editing.value = null
+    }
+
+    /** Keeps what the editor produced, minting an id for a new command. */
+    fun saveEdited(protocol: Protocol) {
+        _editing.value = null
+        viewModelScope.launch {
+            protocols.save(
+                protocol.copy(
+                    id = protocol.id.ifEmpty { newId() },
+                    createdAtEpochMillis = protocol.createdAtEpochMillis.takeIf { it > 0 } ?: now(),
+                ),
+            )
+        }
+    }
+
+    /**
      * Runs the chosen protocols, one after another.
      *
      * In the order they appear on screen, and through the voice session, so a

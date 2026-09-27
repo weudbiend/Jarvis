@@ -45,6 +45,8 @@ object ProtocolCodec {
         val steps: List<Step>,
         val description: String? = null,
         val reply: String? = null,
+        /** Who made it, when they said. Never trusted for anything but display. */
+        val author: String? = null,
     )
 
     @Serializable
@@ -63,6 +65,7 @@ object ProtocolCodec {
                     steps = protocol.steps.map { Step(it.tool, it.arguments) },
                     description = protocol.description,
                     reply = protocol.reply,
+                    author = protocol.author,
                 )
             },
         ),
@@ -125,12 +128,22 @@ object ProtocolCodec {
                     steps = shared.steps.map { ProtocolStep(it.tool, it.arguments) },
                     description = shared.description?.trim()?.takeIf { it.isNotEmpty() },
                     reply = shared.reply?.trim()?.takeIf { it.isNotEmpty() },
+                    author = shared.author?.trim()?.take(MAX_AUTHOR_LENGTH)?.takeIf { it.isNotEmpty() },
                     createdAtEpochMillis = nowEpochMillis,
                     origin = ProtocolOrigin.IMPORTED,
                 )
             },
         )
     }
+
+    /**
+     * A name is a name, not a paragraph.
+     *
+     * It arrives from outside and is shown on a card next to somebody's own
+     * commands, so it is cut to a length that cannot push the rest of the
+     * screen out of the way.
+     */
+    private const val MAX_AUTHOR_LENGTH = 40
 
     const val KIND = "jarvis.protocols"
     const val VERSION = 1

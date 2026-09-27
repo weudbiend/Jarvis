@@ -92,4 +92,19 @@
     <string name="protocols_import_sensitive">These steps can send, call or delete. Read them before you keep them.</string>
     <string name="protocols_imported">received from somebody else</string>
     <string name="protocols_cancel">Cancel</string>
+    <string name="protocols_create">New</string>
+    <string name="protocols_imported_from">from %1$s</string>
+    <string name="editor_name">What you will say</string>
+    <string name="editor_name_hint">The words that run it: "morning", "write to mum"</string>
+    <string name="editor_description">What it does</string>
+    <string name="editor_reply">What JARVIS says at the end</string>
+    <string name="editor_reply_hint">Leave empty for the usual "Done"</string>
+    <string name="editor_add_step">Add a step</string>
+    <string name="editor_pick_action">What should happen?</string>
+    <string name="editor_move_up">Up</string>
+    <string name="editor_remove">Remove</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_unless_screen_has">Skip this step if the screen says…</string>
+    <string name="editor_when_screen_has">Only do it if the screen says…</string>
+    <string name="editor_condition_hint">Leave empty to always do it. A few words from the screen are enough.</string>
 </resources>

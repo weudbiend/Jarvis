@@ -60,6 +60,7 @@ data class ProtocolEntity(
     val reply: String?,
     val createdAt: Long,
     val origin: String,
+    val author: String? = null,
 )
 
 @Dao
@@ -121,7 +122,7 @@ interface ConversationDao {
 
 @Database(
     entities = [MemoryEntity::class, ConversationMessageEntity::class, ProtocolEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class JarvisDatabase : RoomDatabase() {
@@ -156,13 +157,27 @@ abstract class JarvisDatabase : RoomDatabase() {
         }
 
         /**
+         * Records who wrote a protocol.
+         *
+         * Its own migration rather than a change to the one above, because
+         * the table as the one above creates it is already on a phone: a
+         * migration that has run is history, and rewriting history here means
+         * one device gets a column twice and another never gets it at all.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `protocol` ADD COLUMN `author` TEXT")
+            }
+        }
+
+        /**
          * Opens the database. Deliberately no destructive fallback: a schema
          * change must ship a migration rather than quietly deleting what the
          * user asked JARVIS to remember (master instruction §76).
          */
         fun create(context: Context): JarvisDatabase =
             Room.databaseBuilder(context, JarvisDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

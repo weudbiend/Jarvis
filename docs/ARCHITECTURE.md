@@ -102,6 +102,42 @@ step that follows is the better witness anyway: typing into a search field only
 succeeds if the tap opened it, and if it did not, the step fails and the whole
 screen comes back.
 
+## Protocols, and what selling them would take
+
+A protocol is a name and a list of steps, stored on the phone. It is made by
+saying "запомни это как…" after something worked, or built step by step in the
+editor, which draws its fields from the tool registry — every action declares
+its own arguments, so a capability added tomorrow is editable the same day
+without anybody writing a form for it. Running one costs nothing: no model, no
+network, no tokens.
+
+Sharing is a copy. `ProtocolCodec` writes a short JSON document, the phone's own
+share sheet sends it anywhere, and the author keeps theirs — nothing is moved,
+nothing is revoked. What arrives is read, written out step by step, and saved
+only when the person says so; ids are minted on the receiving side and a
+document naming a tool this phone lacks is refused whole.
+
+Selling them is a different system, and worth writing down before anybody
+starts it:
+
+- **A catalogue on the server** — protocols as rows with an author, a price, a
+  description and a version, not files passed hand to hand. Selling something
+  that is a copyable text file needs the copy to live somewhere the seller
+  controls.
+- **Payments**, which means picking a rail (Payme/Click locally, Stripe abroad),
+  holding money for authors, and paying them out. This is the part with legal
+  and tax weight, not the part with code weight.
+- **Identity for authors**, so a buyer knows whose steps will run on their
+  phone, and so a bad actor can be removed.
+- **Moderation**, because an imported protocol can send messages and spend
+  money. The step-by-step review before import is the floor, not the ceiling.
+- **The operator's own account pays nothing.** A flag on the account, applied in
+  the catalogue, not a special build.
+
+None of that is in the app today. The parts that would otherwise need redoing
+later — the author travelling with a shared protocol, the review before import,
+ids minted on receipt — are.
+
 ## Deliberate decisions
 
 **Manual dependency injection.** `AppContainer` wires the graph by hand. With

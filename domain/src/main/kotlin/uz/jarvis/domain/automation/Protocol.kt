@@ -29,6 +29,14 @@ data class Protocol(
     val description: String? = null,
     /** What JARVIS says when it finishes, if the protocol wants the last word. */
     val reply: String? = null,
+    /**
+     * Who wrote it, when they chose to say.
+     *
+     * Travels with a shared protocol so the person who receives it knows
+     * whose instructions their phone is about to follow, and so that somebody
+     * who makes good ones is known for it.
+     */
+    val author: String? = null,
     @SerialName("created_at") val createdAtEpochMillis: Long = 0,
     /** Where it came from, which decides what the list screen says about it. */
     val origin: ProtocolOrigin = ProtocolOrigin.MINE,
