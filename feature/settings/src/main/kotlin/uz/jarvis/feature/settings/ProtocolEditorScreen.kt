@@ -173,11 +173,13 @@ data class EditableStep(
 ) {
 
     fun toStep(): ProtocolStep {
-        val arguments = buildMap<String, String> {
-            values.forEach { (key, value) -> if (value.isNotBlank()) put(key, value) }
-            if (whenScreenHas.isNotBlank()) put(WHEN_SCREEN_HAS, whenScreenHas.trim())
-            if (unlessScreenHas.isNotBlank()) put(UNLESS_SCREEN_HAS, unlessScreenHas.trim())
-        }
+        // Built without buildMap on purpose: inside that builder "values" is
+        // the map's own values, not this step's fields, and the compiler says
+        // so in a place that looks nothing like the cause.
+        val arguments = LinkedHashMap<String, String>()
+        values.forEach { (key, value) -> if (value.isNotBlank()) arguments[key] = value.trim() }
+        if (whenScreenHas.isNotBlank()) arguments[WHEN_SCREEN_HAS] = whenScreenHas.trim()
+        if (unlessScreenHas.isNotBlank()) arguments[UNLESS_SCREEN_HAS] = unlessScreenHas.trim()
         return ProtocolStep(tool = tool, arguments = arguments)
     }
 
