@@ -28,6 +28,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import uz.jarvis.core.accessibility.ActionRecorder
 import uz.jarvis.domain.permission.PermissionStatus
 import uz.jarvis.domain.tool.ToolSensitivity
 import uz.jarvis.feature.assistant.AssistantScreen
@@ -74,6 +75,8 @@ fun JarvisApp(
     onOpenSettingsFor: (PermissionStatus) -> Unit,
     onShareDiagnostics: (String) -> Unit,
     onShareText: (String) -> Unit,
+    /** Sends JARVIS to the background so the user can be recorded working. */
+    onMinimise: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -222,6 +225,15 @@ fun JarvisApp(
                                 .toSet()
                         },
                         installedApps = { container.appResolver.installedApps() },
+                        startRecording = {
+                            ActionRecorder.start(
+                                selfPackage = container.selfPackage,
+                                appLabel = container.appResolver::labelFor,
+                            )
+                            onMinimise()
+                        },
+                        recordedSteps = ActionRecorder.steps,
+                        recording = ActionRecorder.recording,
                     )
                 }
                 val saved by protocolsViewModel.all.collectAsStateWithLifecycle()
@@ -258,6 +270,7 @@ fun JarvisApp(
                                 protocolsViewModel.edit(protocol)
                             }
                         },
+                        onRecord = protocolsViewModel::record,
                     )
                 }
             }

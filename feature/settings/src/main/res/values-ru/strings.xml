@@ -159,4 +159,10 @@
     <string name="editor_add_condition">Добавить условие</string>
     <string name="editor_condition">Условие</string>
     <string name="editor_optional">необязательно</string>
+    <string name="protocols_record">Записать</string>
+    <string name="protocols_record_start">Начать</string>
+    <string name="protocols_record_hint">JARVIS уйдёт с экрана. Сделайте всё сами — откройте приложение, нажмите что нужно, наберите текст. Когда закончите, вернитесь в JARVIS: шаги уже будут здесь, в том порядке, в котором вы их сделали.</string>
+    <string name="editor_nothing_set">ничего не заполнено</string>
+    <string name="editor_summary_unless">· кроме случая, когда на экране «%1$s»</string>
+    <string name="editor_summary_when">· только если на экране «%1$s»</string>
 </resources>

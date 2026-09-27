@@ -9,13 +9,19 @@
     list is empty without this flag. Without it the agent went blind the moment
     it opened anything.
 
+    typeViewClicked and typeViewTextChanged are here for one feature: recording
+    a command by watching the user perform it. They are delivered only while a
+    recording is running (see ActionRecorder) and are dropped otherwise — but
+    the service has to be subscribed to them in advance, because this file is
+    read once when the service is switched on.
+
     notificationTimeout is the window the system coalesces content changes into.
     At 200ms an accessibility service is woken for practically every frame of
     every animation in every app on the phone; at 500 it still sees a screen
     settle well inside the agent's own settle time, for a fraction of the wake-ups.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewTextChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagIncludeNotImportantViews|flagReportViewIds|flagRetrieveInteractiveWindows"
     android:canPerformGestures="true"

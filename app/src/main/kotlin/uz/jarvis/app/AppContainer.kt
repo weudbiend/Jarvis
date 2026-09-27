@@ -194,6 +194,9 @@ class AppContainer(private val context: Context) {
 
     /** Also read by the protocol editor, whose app field is a list, not a box. */
     val appResolver = AndroidAppResolver(context)
+
+    /** Ours, so that neither the agent nor the recorder mistakes us for the task. */
+    val selfPackage: String = context.packageName
     private val deviceController = DeviceController(context, logger)
     private val contactsReader = ContactsReader(context)
 

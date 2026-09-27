@@ -4,6 +4,44 @@ Semantic versioning, as required by README §41. Each entry records what changed
 why, which modules it touched, what it does not do, and what was actually tested
 (master instruction §51).
 
+## Unreleased — record it instead of guessing it
+
+**Why:** a command built by hand, carefully, by somebody who writes software —
+and it stopped at step 3. The step said "type into the field called Search",
+and Telegram has no field called Search until the magnifier is tapped. There
+was no way to know that from a form, and no prettier form would have helped.
+The answer is to stop asking people to predict screens they cannot see.
+
+### Added
+
+- **Record a command.** Press Записать, JARVIS gets out of the way, you do the
+  thing yourself — open the app, tap the magnifier, type the name, open the
+  chat, write the message — and when you come back to JARVIS the steps are
+  already there, in the order they happened, aimed at what was actually on the
+  screen. The magnifier records itself. Then name it and save.
+  Taps are recorded by what is written on them, or by what they are described
+  as for a screen reader, which is how an icon with no text still becomes a
+  step anybody can read and edit. Typing is one step per field, not per letter.
+  A tap with nothing to identify it by is left out rather than guessed at.
+
+### Changed
+
+- **A failing step says why.** "Остановился на шаге 3" is a number; "шаг 3: на
+  экране не было того, что нужно этому шагу" is something its author can act
+  on. Every tool error now has a sentence in the user's language.
+- **The steps read as a chain.** Each one is numbered, with an arrow to the
+  next, and shut by default: one line saying what it does — "Напечатать «Доброе
+  утро» в поле «Сообщение»" — and the fields only open for the step being
+  changed. Four identical cards of open text boxes made the order impossible to
+  see, which was the fair complaint about the first version.
+
+### Still not a canvas
+
+A block-and-arrow editor, or a website version of one, would have drawn that
+same wrong third step more beautifully. What was missing was not the shape of
+the editor but the knowledge of what is on the screen, and recording is where
+that comes from. The chain view is the honest amount of drawing this needs.
+
 ## Unreleased — the editor in the user's own language, with answers instead of blanks
 
 **Why:** a screenshot of the action list, all of it in English, and the plain

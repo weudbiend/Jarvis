@@ -159,4 +159,10 @@
     <string name="editor_add_condition">Shart qo\'shish</string>
     <string name="editor_condition">Shart</string>
     <string name="editor_optional">majburiy emas</string>
+    <string name="protocols_record">Yozib olish</string>
+    <string name="protocols_record_start">Boshlash</string>
+    <string name="protocols_record_hint">JARVIS ekrandan chiqib turadi. Hammasini o\'zingiz qiling — ilovani oching, kerakli joyni bosing, matn yozing. Tugatgach, JARVIS\'ga qayting: qadamlar shu yerda, siz bajargan tartibda bo\'ladi.</string>
+    <string name="editor_nothing_set">hech narsa to\'ldirilmagan</string>
+    <string name="editor_summary_unless">· ekranda «%1$s» bo\'lgan holatdan tashqari</string>
+    <string name="editor_summary_when">· faqat ekranda «%1$s» bo\'lsa</string>
 </resources>

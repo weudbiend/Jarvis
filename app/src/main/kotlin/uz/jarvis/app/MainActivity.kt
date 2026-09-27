@@ -35,6 +35,9 @@ class MainActivity : ComponentActivity() {
                     onOpenSettingsFor = ::openSystemSettings,
                     onShareDiagnostics = ::shareDiagnostics,
                     onShareText = ::shareText,
+                    // Recording works by getting out of the way; coming back
+                    // is what ends it.
+                    onMinimise = { moveTaskToBack(true) },
                 )
             }
         }

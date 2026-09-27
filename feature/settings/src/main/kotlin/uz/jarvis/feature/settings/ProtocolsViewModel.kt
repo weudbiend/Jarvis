@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import uz.jarvis.core.ai.ProtocolCodec
 import uz.jarvis.domain.app.InstalledApp
 import uz.jarvis.domain.automation.Protocol
+import uz.jarvis.domain.automation.ProtocolStep
 import uz.jarvis.domain.repository.ProtocolRepository
 
 /**
@@ -35,6 +36,11 @@ class ProtocolsViewModel(
     private val sensitiveTools: () -> Set<String>,
     /** The apps on this phone, so a field that names one is a list to pick from. */
     private val installedApps: suspend () -> List<InstalledApp> = { emptyList() },
+    /** Starts watching what the user does, for a command recorded rather than typed. */
+    private val startRecording: () -> Unit = {},
+    /** What has been recorded, and whether a recording is running. */
+    recordedSteps: StateFlow<List<ProtocolStep>> = MutableStateFlow(emptyList()),
+    val recording: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
 
     private val _apps = MutableStateFlow<List<InstalledApp>>(emptyList())
@@ -48,8 +54,10 @@ class ProtocolsViewModel(
      */
     val apps: StateFlow<List<InstalledApp>> = _apps.asStateFlow()
 
-    init {
-        viewModelScope.launch { _apps.value = installedApps() }
+    /** Minimises JARVIS and starts writing down what happens next. */
+    fun record() {
+        _editing.value = null
+        startRecording()
     }
 
     val all: StateFlow<List<Protocol>> = protocols.observeAll()
@@ -67,6 +75,28 @@ class ProtocolsViewModel(
      */
     private val _editing = MutableStateFlow<Protocol?>(null)
     val editing: StateFlow<Protocol?> = _editing.asStateFlow()
+
+    init {
+        viewModelScope.launch { _apps.value = installedApps() }
+
+        /*
+         * A recording that has finished opens the editor with what it caught.
+         *
+         * The user pressed record, went away, did the thing and came back —
+         * so the steps are already right, and what they need now is the chance
+         * to name it and tidy it, not a list screen.
+         */
+        viewModelScope.launch {
+            recording.collect { isRecording ->
+                if (!isRecording) {
+                    val steps = recordedSteps.value
+                    if (steps.isNotEmpty() && _editing.value == null) {
+                        _editing.value = Protocol(id = "", name = "", steps = steps)
+                    }
+                }
+            }
+        }
+    }
 
     fun startNew() {
         _editing.value = Protocol(id = "", name = "", steps = emptyList())

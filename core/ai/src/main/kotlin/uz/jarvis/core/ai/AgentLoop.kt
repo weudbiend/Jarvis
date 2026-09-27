@@ -902,6 +902,13 @@ class AgentLoop(
                                     LocalMessageId.PROTOCOL_STEP_FAILED,
                                     match.protocol.name,
                                     (index + 1).toString(),
+                                    // Why, in a word the device can translate.
+                                    // "Stopped at step 3" tells somebody who
+                                    // wrote the protocol nothing they can act
+                                    // on; "could not find what to tap" tells
+                                    // them the screen was not the one that
+                                    // step was written for.
+                                    result.code.name,
                                 ),
                                 stopReason = AgentStopReason.UNRECOVERABLE_FAILURE,
                                 executions = executions,

@@ -47,7 +47,12 @@ class AndroidAssistantMessages(private val context: Context) : AssistantMessageR
         LocalMessageId.TIME_BUDGET_REACHED -> string(R.string.assistant_time_budget, arguments)
         LocalMessageId.MISSING_PERMISSION -> string(R.string.assistant_missing_permission, arguments)
         LocalMessageId.PROTOCOL_DONE -> string(R.string.assistant_protocol_done, arguments)
-        LocalMessageId.PROTOCOL_STEP_FAILED -> string(R.string.assistant_protocol_step_failed, arguments)
+        LocalMessageId.PROTOCOL_STEP_FAILED -> context.getString(
+            R.string.assistant_protocol_step_failed,
+            arguments.getOrElse(0) { "" },
+            arguments.getOrElse(1) { "" },
+            reasonFor(arguments.getOrElse(2) { "" }),
+        )
         LocalMessageId.PROTOCOL_SAVED -> string(R.string.assistant_protocol_saved, arguments)
         LocalMessageId.ACCESSIBILITY_UNAVAILABLE -> string(R.string.assistant_accessibility_unavailable, arguments)
         LocalMessageId.ACCESSIBILITY_BLIND -> string(R.string.assistant_accessibility_blind, arguments)
@@ -57,6 +62,26 @@ class AndroidAssistantMessages(private val context: Context) : AssistantMessageR
         LocalMessageId.NETWORK_UNAVAILABLE -> string(R.string.assistant_network_unavailable, arguments)
         LocalMessageId.TOOL_FAILED -> string(R.string.assistant_tool_failed, arguments)
     }
+
+    /**
+     * Why a step of a saved command did not work, in words for its author.
+     *
+     * The tool's own message is written for the model and in English; the
+     * error code behind it is a small closed set, and every one of them has a
+     * sentence that says what to change.
+     */
+    private fun reasonFor(code: String): String = context.getString(
+        when (code) {
+            "TARGET_NOT_FOUND" -> R.string.reason_target_not_found
+            "SERVICE_UNAVAILABLE", "SERVICE_BLIND" -> R.string.reason_service
+            "MISSING_PERMISSION" -> R.string.reason_permission
+            "APP_NOT_INSTALLED" -> R.string.reason_app_missing
+            "INVALID_ARGUMENTS" -> R.string.reason_arguments
+            "NETWORK_UNAVAILABLE" -> R.string.reason_network
+            "TIMEOUT" -> R.string.reason_timeout
+            else -> R.string.reason_unknown
+        },
+    )
 
     private fun string(resource: Int, arguments: Array<String>): String =
         context.getString(resource, *arguments)

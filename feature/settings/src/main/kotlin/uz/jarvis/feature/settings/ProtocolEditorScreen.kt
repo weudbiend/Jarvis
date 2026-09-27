@@ -1,5 +1,6 @@
 package uz.jarvis.feature.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -107,23 +108,38 @@ fun ProtocolEditorScreen(
             }
 
             itemsIndexed(steps) { index, step ->
-                StepCard(
-                    position = index + 1,
-                    step = step,
-                    spec = offered.firstOrNull { it.name == step.tool },
-                    apps = apps,
-                    onChange = { steps[index] = it },
-                    onRemove = { steps.removeAt(index) },
-                    onMoveUp = if (index > 0) {
-                        {
-                            val above = steps[index - 1]
-                            steps[index - 1] = steps[index]
-                            steps[index] = above
-                        }
-                    } else {
-                        null
-                    },
-                )
+                Column {
+                    // The chain, drawn the only way it needs to be: each step
+                    // numbered, with an arrow to the next. The first version
+                    // of this screen was four identical cards of open text
+                    // boxes, and the honest complaint about it was that the
+                    // order was impossible to see.
+                    if (index > 0) {
+                        Text(
+                            text = "↓",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 24.dp, bottom = 4.dp),
+                        )
+                    }
+                    StepCard(
+                        position = index + 1,
+                        step = step,
+                        spec = offered.firstOrNull { it.name == step.tool },
+                        apps = apps,
+                        onChange = { steps[index] = it },
+                        onRemove = { steps.removeAt(index) },
+                        onMoveUp = if (index > 0) {
+                            {
+                                val above = steps[index - 1]
+                                steps[index - 1] = steps[index]
+                                steps[index] = above
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
             }
 
             item {
@@ -224,70 +240,87 @@ private fun StepCard(
     onRemove: () -> Unit,
     onMoveUp: (() -> Unit)?,
 ) {
+    // Shut until it is being changed. A step reads as one line — "Напечатать
+    // «Доброе утро» в поле «Сообщение»" — and the fields only appear for the
+    // one being worked on, so the shape of the whole command stays visible.
+    var open by remember(step.tool, position) { mutableStateOf(step.values.isEmpty()) }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "$position. ${actionName(step.tool)}",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(
+                    modifier = Modifier.weight(1f).clickable { open = !open },
+                ) {
+                    Text(
+                        text = "$position. ${actionName(step.tool)}",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    if (!open) {
+                        Text(
+                            text = summarise(step),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 onMoveUp?.let {
                     TextButton(onClick = it) { Text(stringResource(R.string.editor_move_up)) }
                 }
                 TextButton(onClick = onRemove) { Text(stringResource(R.string.editor_remove)) }
             }
 
-            actionHint(step.tool, spec)?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            if (open) {
+                actionHint(step.tool, spec)?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
-            spec?.parameters?.forEach { parameter ->
-                Field(
-                    tool = step.tool,
-                    parameter = parameter.name,
-                    label = fieldName(parameter.name, parameter.description),
-                    required = parameter.required,
-                    allowed = parameter.allowedValues,
-                    apps = apps,
-                    value = step.values[parameter.name].orEmpty(),
-                    onValue = { onChange(step.copy(values = step.values + (parameter.name to it))) },
-                )
-            }
+                spec?.parameters?.forEach { parameter ->
+                    Field(
+                        tool = step.tool,
+                        parameter = parameter.name,
+                        label = fieldName(parameter.name, parameter.description),
+                        required = parameter.required,
+                        allowed = parameter.allowedValues,
+                        apps = apps,
+                        value = step.values[parameter.name].orEmpty(),
+                        onValue = { onChange(step.copy(values = step.values + (parameter.name to it))) },
+                    )
+                }
 
-            if (step.showCondition) {
-                Text(
-                    text = stringResource(R.string.editor_condition),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                OutlinedTextField(
-                    value = step.unlessScreenHas,
-                    onValueChange = { onChange(step.copy(unlessScreenHas = it)) },
-                    label = { Text(stringResource(R.string.editor_unless_screen_has)) },
-                    supportingText = { Text(stringResource(R.string.editor_condition_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = step.whenScreenHas,
-                    onValueChange = { onChange(step.copy(whenScreenHas = it)) },
-                    label = { Text(stringResource(R.string.editor_when_screen_has)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                // Out of the way until it is wanted. Most steps do not need a
-                // condition, and two empty boxes under every one of them is
-                // what made the first version of this screen unreadable.
-                TextButton(onClick = { onChange(step.copy(showCondition = true)) }) {
-                    Text(stringResource(R.string.editor_add_condition))
+                if (step.showCondition) {
+                    Text(
+                        text = stringResource(R.string.editor_condition),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    OutlinedTextField(
+                        value = step.unlessScreenHas,
+                        onValueChange = { onChange(step.copy(unlessScreenHas = it)) },
+                        label = { Text(stringResource(R.string.editor_unless_screen_has)) },
+                        supportingText = { Text(stringResource(R.string.editor_condition_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = step.whenScreenHas,
+                        onValueChange = { onChange(step.copy(whenScreenHas = it)) },
+                        label = { Text(stringResource(R.string.editor_when_screen_has)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    // Out of the way until it is wanted. Most steps do not
+                    // need a condition, and two empty boxes under every one
+                    // of them is what made the first version unreadable.
+                    TextButton(onClick = { onChange(step.copy(showCondition = true)) }) {
+                        Text(stringResource(R.string.editor_add_condition))
+                    }
                 }
             }
         }
@@ -435,6 +468,20 @@ private fun ActionPicker(actions: List<ToolSpec>, onDismiss: () -> Unit, onPick:
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.protocols_cancel)) } },
     )
+}
+
+/** A step in one line: what it does to what, for a card that is shut. */
+@Composable
+private fun summarise(step: EditableStep): String {
+    val filled = step.values.values.filter { it.isNotBlank() }
+    val what = if (filled.isEmpty()) stringResource(R.string.editor_nothing_set) else filled.joinToString(" · ")
+    return when {
+        step.unlessScreenHas.isNotBlank() ->
+            what + " " + stringResource(R.string.editor_summary_unless, step.unlessScreenHas)
+        step.whenScreenHas.isNotBlank() ->
+            what + " " + stringResource(R.string.editor_summary_when, step.whenScreenHas)
+        else -> what
+    }
 }
 
 /** The action's name in the user's language, or its own if we have none. */

@@ -58,10 +58,13 @@ fun ProtocolsScreen(
     onDismissImport: () -> Unit,
     /** Opens the step editor: null for a new command, a protocol to change one. */
     onEdit: (Protocol?) -> Unit,
+    /** Minimises JARVIS and writes down what the user does next. */
+    onRecord: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var showPaste by remember { mutableStateOf(false) }
+    var showRecordHint by remember { mutableStateOf(false) }
 
     val chosen = protocols.filter { it.id in selected }
 
@@ -118,6 +121,9 @@ fun ProtocolsScreen(
             TextButton(onClick = { onEdit(null) }) {
                 Text(stringResource(R.string.protocols_create))
             }
+            TextButton(onClick = { showRecordHint = true }) {
+                Text(stringResource(R.string.protocols_record))
+            }
         }
 
         if (protocols.isEmpty()) {
@@ -146,6 +152,36 @@ fun ProtocolsScreen(
                 )
             }
         }
+    }
+
+    if (showRecordHint) {
+        /*
+         * The one thing to say before the screen disappears.
+         *
+         * Recording works by getting out of the way, so the instructions have
+         * to arrive before that happens — including how it ends, which is by
+         * coming back here.
+         */
+        AlertDialog(
+            onDismissRequest = { showRecordHint = false },
+            title = { Text(stringResource(R.string.protocols_record)) },
+            text = { Text(stringResource(R.string.protocols_record_hint)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRecordHint = false
+                        onRecord()
+                    },
+                ) {
+                    Text(stringResource(R.string.protocols_record_start))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRecordHint = false }) {
+                    Text(stringResource(R.string.protocols_cancel))
+                }
+            },
+        )
     }
 
     if (showPaste) {

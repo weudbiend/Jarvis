@@ -27,6 +27,11 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val type = event?.eventType ?: return
+
+        // Taps and typing are only of interest while a command is being
+        // recorded, and the recorder drops them the rest of the time.
+        ActionRecorder.onEvent(event)
+
         when (type) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,

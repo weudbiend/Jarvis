@@ -51,6 +51,14 @@
     <string name="jarvis_listening_noisy">Слушаю через системный распознаватель, поэтому есть сигнал. Для бесшумной активации нужна разовая загрузка, и она не удалась: %1$s</string>
     <string name="assistant_accessibility_blind">JARVIS включён в «Специальных возможностях», но Android не отдаёт ему содержимое экрана — ни прочитать, ни нажать ничего нельзя. Выключите и снова включите JARVIS в «Настройки → Специальные возможности»: некоторым телефонам это нужно после каждого обновления приложения.</string>
     <string name="assistant_protocol_done">Готово — %1$s.</string>
-    <string name="assistant_protocol_step_failed">«%1$s» остановился на шаге %2$s. Попросите меня сделать это — разберусь и починю.</string>
+    <string name="assistant_protocol_step_failed">«%1$s» остановился на шаге %2$s: %3$s. Попросите меня сделать это — разберусь, или откройте команду и поправьте этот шаг.</string>
     <string name="assistant_protocol_saved">Сохранил как «%1$s».</string>
+    <string name="reason_target_not_found">на экране не было того, что нужно этому шагу</string>
+    <string name="reason_service">служба доступности не отвечала</string>
+    <string name="reason_permission">не хватает разрешения</string>
+    <string name="reason_app_missing">это приложение не установлено</string>
+    <string name="reason_arguments">в этом шаге не хватает данных</string>
+    <string name="reason_network">не было связи</string>
+    <string name="reason_timeout">слишком долго</string>
+    <string name="reason_unknown">не сработал</string>
 </resources>

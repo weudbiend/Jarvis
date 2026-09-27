@@ -189,4 +189,10 @@
         <item>погода</item>
         <item>курс доллара</item>
     </string-array>
+    <string name="protocols_record">Record</string>
+    <string name="protocols_record_start">Start</string>
+    <string name="protocols_record_hint">JARVIS will get out of the way. Do the thing yourself — open the app, tap what you need, type what you type. When you are done, come back to JARVIS and the steps will be here, in the order they happened.</string>
+    <string name="editor_nothing_set">nothing filled in yet</string>
+    <string name="editor_summary_unless">· except when the screen says “%1$s”</string>
+    <string name="editor_summary_when">· only when the screen says “%1$s”</string>
 </resources>
